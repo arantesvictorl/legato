@@ -126,6 +126,9 @@ grep -q "wav=True" "$SHOTS/api.log" || { echo "::error::No recording reached the
 [ -n "$(find_node "teste do emulador")" ] || { echo "::error::The dictated text is not in the field"; adb logcat -d -t 300 | tail -120; exit 1; }
 shot 07-typed
 
+# Close the keyboard, which covers the tab bar.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 for tab in Vocabulary History About; do
   tap_node "$tab" "tab-$tab"
   sleep 2
