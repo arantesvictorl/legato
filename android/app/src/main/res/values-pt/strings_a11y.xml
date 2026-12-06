@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_service_label">Legato</string>
+    <string name="a11y_service_summary">Mostra a bolha do Legato enquanto o teclado está aberto e digita o que você dita.</string>
+    <string name="a11y_service_description">O Legato usa esta permissão para três coisas: perceber quando o teclado abre, mostrar a bolha ao lado dele e digitar o que você dita no campo de texto em que você está.\n\nPara colocar o texto no cursor, o Legato olha só esse campo, no momento de digitar. Ele não lê a sua tela, e nada dela é guardado nem enviado a lugar nenhum. A bolha fica escondida em campos de senha.</string>
+    <string name="bubble_cancel">Cancelar gravação</string>
+    <string name="bubble_dismiss">Dispensar</string>
+    <string name="bubble_retry">Tentar de novo</string>
+    <string name="bubble_working">Transcrevendo</string>
+</resources>

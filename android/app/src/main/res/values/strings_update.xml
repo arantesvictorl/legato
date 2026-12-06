@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- For the update screen. -->
+    <string name="update_title">Updates</string>
+    <string name="update_version">Version %1$s</string>
+    <string name="update_auto_check">Check for updates automatically</string>
+    <string name="update_check">Check for updates</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">Legato is up to date</string>
+    <string name="update_available">Legato %1$s is available</string>
+    <string name="update_install">Update</string>
+    <string name="update_downloading">Downloading %1$d%%</string>
+    <string name="update_verifying">Verifying…</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_needs_permission">Allow Legato to install its own updates. Android asks this once.</string>
+    <string name="update_allow">Allow</string>
+    <string name="update_retry">Try again</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_notes">What changed</string>
+
+    <string name="update_notification_channel">Updates</string>
+    <string name="update_notification_text">Tap to update.</string>
+
+    <string name="update_error_network">Could not reach GitHub. Check your connection.</string>
+    <string name="update_error_server">GitHub answered with an error (%1$d).</string>
+    <string name="update_error_insecure">The download address is not HTTPS, so it was not used.</string>
+    <string name="update_error_download">The download did not finish. Try again.</string>
+    <string name="update_error_incomplete">The downloaded file is incomplete. Try again.</string>
+    <string name="update_error_not_apk">The downloaded file is not a valid app.</string>
+    <string name="update_error_wrong_package">The downloaded file is not Legato.</string>
+    <string name="update_error_not_newer">The downloaded version is not newer than the one installed.</string>
+    <string name="update_error_signature">This release was signed with a different key than the Legato installed here, so Android will not install it over this one.</string>
+    <string name="update_error_storage">Not enough free space to install the update.</string>
+    <string name="update_error_blocked">This device blocked the installation.</string>
+    <string name="update_error_install">Android could not install the update.</string>
+    <string name="update_error_install_detail">Android could not install the update: %1$s</string>
+</resources>

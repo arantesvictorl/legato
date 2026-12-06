@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dictation_mic_off">Microphone access is off</string>
+    <string name="dictation_no_microphone">No microphone found</string>
+    <string name="dictation_mic_busy">The microphone is in use</string>
+    <string name="dictation_no_sound">No sound from the microphone</string>
+    <string name="dictation_interrupted">Interrupted</string>
+    <string name="dictation_not_caught">Didn\'t catch that</string>
+    <string name="dictation_copied">Copied</string>
+    <string name="dictation_other_language">Sounded like another language: “%1$s”</string>
+    <string name="dictation_failed_retry">Failed. Tap to retry</string>
+    <string name="dictation_loading_model">Loading model</string>
+    <string name="dictation_model_missing">Speech model not downloaded</string>
+    <string name="dictation_model_load_failed">Could not load the speech model</string>
+    <string name="dictation_audio_missing">The recording is gone</string>
+    <string name="dictation_clip_label">Legato dictation</string>
+    <string name="engine_bad_url">The API address is not valid.</string>
+    <string name="engine_unexpected_answer">Unexpected answer from the API</string>
+    <string name="model_no_space">Not enough free space</string>
+    <string name="model_download_incomplete">The download did not finish. Try again.</string>
+    <string name="model_download_http">Download failed: HTTP %1$d</string>
+    <string name="model_download_failed">Download failed. Check the connection and try again.</string>
+</resources>

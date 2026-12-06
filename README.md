@@ -93,6 +93,14 @@ The app binary can transcribe a file from the terminal. Record yourself, then:
 /Applications/Legato.app/Contents/MacOS/Legato --transcribe me.wav --model v3
 ```
 
+## Android
+
+There is a Legato for Android phones too, in the [`android`](android) folder. It has the same look, and a small Legato bubble that shows up only while the keyboard is open: tap it or hold it, talk, and the text goes into the field you were typing in. You need Android 9 or newer.
+
+Download `Legato-x.y.z.apk` from the [Releases page](https://github.com/Thiago-Pedroso/legato/releases), in a release named "Legato for Android", and open it on the phone. You do this once. When a new release comes out the app tells you, downloads it and installs it over itself. The first time, Android asks you to allow Legato to install apps.
+
+[android/README.md](android/README.md) explains how to build it and how releases are made.
+
 ## Privacy
 
 With the local model, audio and text stay on your Mac. Legato has no analytics and makes no network requests besides downloading the model once from Hugging Face. If you turn on an API or the cleanup pass, the audio or text goes to the address you typed, and nowhere else. Learning from your fixes reads the field you dictated into for a minute, on your Mac, and keeps only the suggested term. The vocabulary scan is run by Claude Code, so the terms it reads from your folders go through your Claude account; skip it if those folders are confidential.

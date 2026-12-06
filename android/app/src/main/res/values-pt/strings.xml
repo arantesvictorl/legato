@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tabs -->
+    <string name="tab_general">Geral</string>
+    <string name="tab_vocabulary">Vocabulário</string>
+    <string name="tab_history">Histórico</string>
+    <string name="tab_about">Sobre</string>
+
+    <!-- Shared actions and field labels -->
+    <string name="action_allow">Permitir</string>
+    <string name="action_open_settings">Abrir Ajustes</string>
+    <string name="action_app_info">Info do app</string>
+    <string name="action_download">Baixar</string>
+    <string name="action_try_again">Tentar de novo</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Apagar</string>
+    <string name="action_add">Adicionar</string>
+    <string name="action_remove">Remover</string>
+    <string name="field_address">Endereço</string>
+    <string name="field_model">Modelo</string>
+    <string name="field_key">Chave</string>
+
+    <!-- Setup checklist -->
+    <string name="step_done">Feito</string>
+    <string name="step_pending">Pendente</string>
+    <string name="step_microphone">Microfone</string>
+    <string name="step_microphone_detail">Para ouvir o que você dita.</string>
+    <string name="step_bubble">Bolha flutuante</string>
+    <string name="step_bubble_detail">O Legato usa um serviço de acessibilidade para perceber quando o teclado abre, mostrar a bolha e digitar o texto por você. Ele não lê a tela para mais nada.</string>
+    <string name="step_restricted">Se o Android disser que a configuração é restrita</string>
+    <string name="step_restricted_detail">Apps instalados fora de uma loja começam bloqueados. Em Info do app, toque em ⋮ e escolha \"Permitir configurações restritas\"; depois volte aqui.</string>
+    <string name="step_model">Modelo de voz</string>
+    <string name="step_model_detail">%1$s, %2$s. Roda neste celular; nada do que você diz sai dele.</string>
+    <string name="step_api_instead">Usar uma API</string>
+    <string name="step_api_instead_detail">Sem download. Seu áudio é enviado ao serviço que você escolher.</string>
+    <string name="step_notifications">Notificações</string>
+    <string name="step_notifications_detail">Opcional. Para avisar quando houver uma atualização.</string>
+
+    <!-- First run -->
+    <string name="onboarding_title">Configurar o Legato</string>
+    <string name="onboarding_intro">Alguns passos e você pode ditar em qualquer aplicativo.</string>
+    <string name="onboarding_footer">Depois, uma pequena bolha aparece sempre que o teclado estiver aberto. Toque nela para ditar e toque de novo para terminar, ou segure para falar.</string>
+    <string name="onboarding_done">Começar a usar o Legato</string>
+    <string name="onboarding_later">Terminar depois</string>
+
+    <!-- General -->
+    <string name="general_bubble">Mostrar a bolha flutuante</string>
+    <string name="general_bubble_detail">Aparece enquanto o teclado está aberto. Toque para ditar e toque de novo para terminar, segure para falar, arraste para mover.</string>
+    <string name="general_try">Experimente</string>
+    <string name="general_try_placeholder">Toque aqui para abrir o teclado e use a bolha.</string>
+    <string name="general_setup">Permissões</string>
+    <string name="general_transcription">Transcrição</string>
+    <string name="engine_on_phone">Neste celular</string>
+    <string name="engine_with_api">Com uma API</string>
+    <string name="model_not_downloaded">%1$s · Não baixado</string>
+    <string name="model_downloaded">%1$s · Baixado</string>
+    <string name="model_downloading">Baixando %1$d%%</string>
+    <string name="model_delete_title">Apagar o %1$s?</string>
+    <string name="model_delete_text">Isso libera %1$s. Você pode baixar de novo depois.</string>
+    <string name="general_keep_in_memory">Manter na memória</string>
+    <string name="keep_5_minutes">5 minutos</string>
+    <string name="keep_15_minutes">15 minutos</string>
+    <string name="keep_1_hour">1 hora</string>
+    <string name="keep_always">Sempre</string>
+    <string name="general_keep_note">Depois desse tempo sem ditar, o modelo sai da memória. Ele volta enquanto você fala, então a espera é rara.</string>
+    <string name="api_note">Serve qualquer serviço com a API de transcrição da OpenAI: Groq, OpenAI ou um servidor seu. Seu áudio é enviado para ele.</string>
+    <string name="general_language">Idioma</string>
+    <string name="language_detect">Detectar</string>
+
+    <string name="general_cleanup">Limpeza</string>
+    <string name="cleanup_enable">Arrumar o texto com um modelo de IA</string>
+    <string name="cleanup_instructions">Instruções</string>
+    <string name="cleanup_reset">Restaurar o padrão</string>
+    <string name="cleanup_use_in">Usar em</string>
+    <string name="cleanup_every_app">Todos os aplicativos</string>
+    <string name="cleanup_only_these">Só nestes aplicativos</string>
+    <string name="cleanup_app_placeholder">com.exemplo.app</string>
+    <string name="cleanup_add_app">Adicionar</string>
+    <string name="cleanup_apps_note">Os aplicativos são listados pelo nome do pacote, a última parte do endereço na Play Store (depois de \"id=\").</string>
+    <string name="cleanup_note">Tira vícios de fala e ajusta a pontuação. Vem desligado porque soma uma pequena espera. O texto vai ao serviço escolhido.</string>
+
+    <string name="general_behaviour">Comportamento</string>
+    <string name="behaviour_trailing_space">Adicionar um espaço depois de cada ditado</string>
+    <string name="behaviour_haptics">Vibrar ao começar e terminar de gravar</string>
+    <string name="behaviour_history">Guardar no histórico</string>
+    <string name="history_last_20">Últimos 20</string>
+    <string name="history_last_100">Últimos 100</string>
+    <string name="history_last_1000">Últimos 1000</string>
+
+    <!-- Vocabulary -->
+    <string name="vocab_words">Palavras</string>
+    <string name="vocab_add_word">Adicionar palavra ou nome</string>
+    <string name="vocab_words_footer">Nomes e termos que o Legato deve escrever do seu jeito. Quando a transcrição chega perto, ela é corrigida.</string>
+    <string name="vocab_replacements">Substituições</string>
+    <string name="vocab_when_i_say">Quando eu disser</string>
+    <string name="vocab_when_i_say_example">meu email</string>
+    <string name="vocab_write">Escrever</string>
+    <string name="vocab_write_example">nome@exemplo.com</string>
+    <string name="vocab_replacements_footer">Trocadas exatamente como escritas, depois de cada ditado.</string>
+
+    <!-- History -->
+    <string name="history_empty">Nenhum ditado ainda</string>
+    <string name="history_empty_detail">Seus ditados aparecem aqui, com o áudio.</string>
+    <string name="history_transcribing">Transcrevendo…</string>
+    <string name="history_failed">Falhou</string>
+    <string name="history_meta">%1$s  ·  %2$ds  ·  %3$s</string>
+    <string name="history_copy">Copiar</string>
+    <string name="history_play">Ouvir</string>
+    <string name="history_stop">Parar</string>
+    <string name="history_again">Transcrever de novo</string>
+    <string name="history_clear">Limpar</string>
+    <string name="history_clear_title">Limpar o histórico?</string>
+    <string name="history_clear_text">Todos os ditados e seus áudios são apagados deste celular.</string>
+    <plurals name="history_count">
+        <item quantity="one">%1$d ditado</item>
+        <item quantity="many">%1$d ditados</item>
+        <item quantity="other">%1$d ditados</item>
+    </plurals>
+
+    <!-- About -->
+    <string name="about_name">Legato para Android</string>
+    <string name="about_update_idle">As novas versões vêm das releases do projeto.</string>
+    <string name="about_source">Código-fonte</string>
+    <string name="about_privacy">Com o modelo neste celular, nada do que você diz sai dele.</string>
+</resources>

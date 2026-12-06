@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Cobalto: ink, paper and one flat blue. -->
+    <color name="legato_ink">#0D1017</color>
+    <color name="legato_paper">#F3F4F6</color>
+    <color name="legato_cobalt">#2447E0</color>
+    <color name="legato_cobalt_soft">#7D99FF</color>
+    <color name="legato_pill">#0B0B0C</color>
+    <color name="ic_launcher_background">#2447E0</color>
+</resources>

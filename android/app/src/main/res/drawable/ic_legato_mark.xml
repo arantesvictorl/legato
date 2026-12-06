@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The mark alone, for notifications and tiles. The arc fills 22 of the 24dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:scaleX="0.4583"
+        android:scaleY="0.4583"
+        android:translateX="-2.667"
+        android:translateY="-2.323">
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M8,41 C18,15 46,15 56,41 C46,25 18,25 8,41 Z" />
+    </group>
+</vector>

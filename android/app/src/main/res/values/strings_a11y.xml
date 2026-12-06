@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="a11y_service_label">Legato</string>
+    <string name="a11y_service_summary">Shows the Legato bubble while the keyboard is open and types what you dictate.</string>
+    <string name="a11y_service_description">Legato uses this permission for three things: to notice when the keyboard opens, to show its bubble next to it, and to type what you dictate into the text field you are in.\n\nTo put the text at the cursor, Legato looks at that one field at the moment it types. It does not read your screen, and nothing from it is stored or sent anywhere. The bubble stays hidden in password fields.</string>
+    <string name="bubble_cancel">Cancel recording</string>
+    <string name="bubble_dismiss">Dismiss</string>
+    <string name="bubble_retry">Try again</string>
+    <string name="bubble_working">Transcribing</string>
+</resources>
