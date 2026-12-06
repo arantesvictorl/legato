@@ -126,6 +126,36 @@ grep -q "wav=True" "$SHOTS/api.log" || { echo "::error::No recording reached the
 [ -n "$(find_node "teste do emulador")" ] || { echo "::error::The dictated text is not in the field"; adb logcat -d -t 300 | tail -120; exit 1; }
 shot 07-typed
 
+# A dictation the service hears nothing in: the "not caught" notice shows and then goes away,
+# and the bubble is back for the next one.
+adb shell am force-stop $PKG
+adb shell "run-as $PKG sh -c 'cat > files/settings.json'" <<JSON
+{"engine":"api","apiBaseURL":"http://10.0.2.2:8765/empty/v1","apiModel":"mock","language":"pt","onboarded":true,"autoUpdateCheck":false}
+JSON
+adb shell am start -W -n $PKG/.MainActivity
+sleep 4
+adb shell settings put secure enabled_accessibility_services $SERVICE
+adb shell settings put secure accessibility_enabled 1
+sleep 6
+adb shell input tap $((${SIZE%x*} / 2)) $((${SIZE#*x} * 41 / 100))
+sleep 6
+read -r BX BY _ _ <<< "$(overlay_center)"
+adb shell input tap "$BX" "$BY"
+sleep 3
+read -r PX PY _ _ <<< "$(overlay_center)"
+adb shell input tap "${PX:-$BX}" "${PY:-$BY}"
+sleep 1
+shot 09-not-caught
+echo "notice window: $(overlay_center)"
+sleep 1
+shot 10-not-caught-later
+sleep 5
+shot 11-after-notice
+AFTER=$(overlay_center)
+echo "after the notice: $AFTER"
+read -r _ _ AW _ <<< "$AFTER"
+[ -n "$AFTER" ] && [ "$AW" -lt 250 ] || { echo "::error::The notice did not give way to the bubble"; exit 1; }
+
 # Close the keyboard, which covers the tab bar.
 adb shell input keyevent KEYCODE_BACK
 sleep 2

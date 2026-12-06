@@ -12,7 +12,8 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length)
         print(f"POST {self.path} {length} bytes, wav={b'RIFF' in body}", flush=True)
-        answer = json.dumps({"text": TEXT}).encode()
+        # A path ending in /empty/... hears nothing, as a real service does with silence.
+        answer = json.dumps({"text": "" if "/empty/" in self.path else TEXT}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(answer)))
