@@ -83,13 +83,15 @@ adb shell am force-stop $PKG
 adb shell "run-as $PKG sh -c 'cat > files/settings.json'" <<JSON
 {"engine":"api","apiBaseURL":"http://10.0.2.2:8765/v1","apiModel":"mock","language":"pt","onboarded":true,"autoUpdateCheck":false}
 JSON
+adb shell am start -W -n $PKG/.MainActivity
+sleep 4
+# Only now: Android drops a service enabled while its app is force-stopped.
 adb shell settings put secure enabled_accessibility_services $SERVICE
 adb shell settings put secure accessibility_enabled 1
-adb shell am start -W -n $PKG/.MainActivity
 sleep 6
 shot 02-general
 echo "enabled: $(adb shell settings get secure enabled_accessibility_services)"
-adb shell dumpsys accessibility | cut -c1-400 | head -40
+adb shell dumpsys accessibility | grep -E "Bound services|Enabled services|Crashed services" | cut -c1-300
 
 # The "Try it" field is near the top of General. Tapped by position: a UI dump would suspend the
 # accessibility service just before the moment under test.
