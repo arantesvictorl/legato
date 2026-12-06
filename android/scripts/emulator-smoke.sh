@@ -87,27 +87,19 @@ sleep 6
 shot 02-general
 adb shell dumpsys accessibility | grep -i "legato" | head -5 || { echo "::error::The accessibility service is not bound"; exit 1; }
 
-for tab in Vocabulary History About General; do
-  tap_node "$tab" "tab-$tab"
-  sleep 2
-  shot "03-$tab"
-done
-
-# The "Try it" field is at the bottom of General.
-for _ in 1 2 3 4 5 6; do
-  [ -n "$(find_node "Tap here to open the keyboard")" ] && break
-  adb shell input swipe 500 1500 500 500 300
-  sleep 1
-done
-tap_node "Tap here to open the keyboard" try-field
-sleep 5
+# The "Try it" field is near the top of General. Tapped by position: a UI dump would suspend the
+# accessibility service just before the moment under test.
+SIZE=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+adb shell input tap $((${SIZE%x*} / 2)) $((${SIZE#*x} * 41 / 100))
+sleep 6
 shot 04-keyboard-open
 
 BUBBLE=$(overlay_center)
 if [ -z "$BUBBLE" ]; then
   echo "::error::The bubble did not appear over the keyboard"
   adb shell dumpsys window windows | grep -E "Window #|mFrame=" | head -60
-  adb logcat -d -t 400 | grep -iE "legato|AndroidRuntime|FATAL" | tail -80
+  adb shell dumpsys accessibility | grep -iE "legato|Bound services|Enabled services|Binding services|Crashed services|installed services" | cut -c1-300 | head -20
+  adb logcat -d --pid "$(adb shell pidof $PKG)" | tail -150
   exit 1
 fi
 echo "bubble at $BUBBLE"
@@ -126,4 +118,10 @@ adb logcat -d | grep -E "AndroidRuntime|FATAL EXCEPTION" -A 25 | head -80 || tru
 grep -q "wav=True" "$SHOTS/api.log" || { echo "::error::No recording reached the speech API"; adb logcat -d -t 300 | tail -120; exit 1; }
 [ -n "$(find_node "teste do emulador")" ] || { echo "::error::The dictated text is not in the field"; adb logcat -d -t 300 | tail -120; exit 1; }
 shot 07-typed
+
+for tab in Vocabulary History About; do
+  tap_node "$tab" "tab-$tab"
+  sleep 2
+  shot "08-$tab"
+done
 echo "Smoke test passed: the bubble recorded, the API was called and the text was typed."
