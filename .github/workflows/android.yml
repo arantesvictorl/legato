@@ -1,20 +1,30 @@
 name: Android
 
 # Builds the Android app and runs its tests whenever something under android/ changes.
-# The debug APK is kept as an artifact to try a change on a phone. It is signed with a throwaway
-# key, so it does not install over a released Legato.
+# A push to main or to a working branch also publishes the APK as the one "Legato for Android"
+# release, replacing the previous one. The app updates itself from there: the run number is the
+# last part of the version, so each published build is newer than the one installed.
 on:
   push:
+    branches: [main, "claude/**", "ccr-**"]
     paths: ["android/**", ".github/workflows/android.yml"]
   pull_request:
     paths: ["android/**", ".github/workflows/android.yml"]
   workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
     defaults:
       run:
+        shell: bash
         working-directory: android
     steps:
       - uses: actions/checkout@v4
@@ -25,10 +35,37 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
-      - run: ./gradlew :core:test :app:assembleDebug -Plegato.repo=${{ github.repository }}
+      - name: Test and build
+        run: |
+          ./gradlew :core:test :app:assembleRelease \
+            "-Plegato.repo=$GITHUB_REPOSITORY" "-Plegato.build=$GITHUB_RUN_NUMBER"
+      - name: Name the APK
+        run: |
+          set -euo pipefail
+          VERSION="$(sed -n 's/^version=//p' version.properties | tr -d '[:space:]').$GITHUB_RUN_NUMBER"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Legato-$VERSION.apk"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "APK=$RUNNER_TEMP/Legato-$VERSION.apk" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
-          name: legato-debug-apk
-          path: android/app/build/outputs/apk/debug/*.apk
+          name: legato-apk
+          path: ${{ env.APK }}
           if-no-files-found: error
           retention-days: 14
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="android-v$VERSION"
+          printf 'Build %s of `%s` (%s).\n\nInstall the APK once. After that Legato updates itself.\n' \
+            "$GITHUB_RUN_NUMBER" "$GITHUB_REF_NAME" "${GITHUB_SHA:0:7}" > "$RUNNER_TEMP/notes.md"
+          # --latest=false keeps the Mac zip as the repository's "latest" release.
+          gh release create "$TAG" "$APK" --title "Legato for Android $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest=false
+          # Only the newest Android build stays on the Releases page. Mac releases use "v*" tags.
+          gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' \
+            | grep '^android-v' | grep -vx "$TAG" \
+            | while read -r OLD; do gh release delete "$OLD" --yes --cleanup-tag || true; done

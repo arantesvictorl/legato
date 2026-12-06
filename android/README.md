@@ -18,71 +18,13 @@ cd android
 ./gradlew :app:installDebug     # onto a connected phone or emulator
 ```
 
-A debug build is signed with the debug key of the machine that built it. Android will not install it over a released Legato, or the other way around: uninstall one before installing the other.
-
-Every push that touches `android/` runs the tests and the debug build on GitHub Actions (`.github/workflows/android.yml`) and keeps the debug APK as an artifact of the run.
+Every build is signed with the key in [`keystore/`](keystore/README.md), so a build from your machine installs over one from GitHub and the other way around.
 
 ## Releases
 
-The version lives in `version.properties`:
+There is nothing to do by hand. Every push to `main` (or to a `claude/**` or `ccr-**` working branch) that touches `android/` runs `.github/workflows/android.yml`: it runs the tests, builds the APK and publishes it as the one "Legato for Android" release, replacing the previous one. You can also start it from the Actions tab.
 
-```properties
-versionName=0.2.0
-versionCode=2
-```
-
-`versionName` is what people see. `versionCode` is what Android compares, and it has to go up with every release.
-
-To release:
-
-1. Raise both values in `version.properties` and commit.
-2. Push a tag with the same version, or run the workflow by hand.
-
-```bash
-git tag android-v0.2.0
-git push origin android-v0.2.0
-```
-
-Or, on GitHub: Actions, "Android release", Run workflow. That releases the version in `version.properties` from the branch you pick and creates the tag for you. Publishing a release with the tag `android-v0.2.0` on the Releases page works as well: it creates the tag, and the workflow attaches the APK to that release.
-
-The workflow (`.github/workflows/android-release.yml`) checks that the tag and the file agree, runs the tests, builds the signed APK, checks its signature and publishes `Legato-0.2.0.apk` in a release named "Legato for Android 0.2.0". Mac releases use `v*` tags and stay the repository's "latest" release. Android ones use `android-v*`.
-
-### The signing key
-
-Android only installs an update when it is signed with the same key as the app already on the phone. So every release is signed with one keystore, which the workflow reads from two repository secrets. Without them it stops and says so.
-
-Create the keystore once:
-
-```bash
-keytool -genkeypair -v \
-  -keystore legato.keystore -storetype PKCS12 \
-  -alias legato -keyalg RSA -keysize 4096 -validity 10000 \
-  -dname "CN=Legato"
-```
-
-It asks for a password. Then turn the file into text:
-
-```bash
-base64 -w 0 legato.keystore > legato.keystore.b64   # Linux
-base64 -i legato.keystore -o legato.keystore.b64    # macOS
-```
-
-On GitHub, under Settings, Secrets and variables, Actions, add:
-
-| Secret | Value |
-|---|---|
-| `ANDROID_KEYSTORE_B64` | the contents of `legato.keystore.b64` |
-| `ANDROID_KEYSTORE_PASSWORD` | the password you typed |
-
-Keep `legato.keystore` and its password somewhere safe, outside the repository. If they are lost, no new release can update the installed apps: everyone has to uninstall Legato and install it again.
-
-To build a release on your own machine with the same key:
-
-```bash
-LEGATO_KEYSTORE_FILE=/path/to/legato.keystore LEGATO_KEYSTORE_PASSWORD=... ./gradlew :app:assembleRelease
-```
-
-Without those variables the release build falls back to the debug key.
+The version is `version.properties` plus the workflow's run number: with `version=0.1`, run 42 publishes `Legato-0.1.42.apk` under the tag `android-v0.1.42`. The run number is also the `versionCode` Android compares, so each published build is newer than the last. Raise `version` when you want a new major or minor number. Mac releases use `v*` tags and stay the repository's "latest" release.
 
 ## How the app updates itself
 

@@ -8,6 +8,7 @@ import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import dev.legato.android.Graph
@@ -39,6 +40,7 @@ class LegatoAccessibilityService : AccessibilityService() {
     private var overlay: BubbleOverlay? = null
     private var typer: FieldTyper? = null
     private var defaultSink: LiveFieldSink? = null
+    private var updateAskedAt = -UPDATE_ASK_MS
 
     private val evaluateNow = Runnable { evaluate() }
     // The keyboard is still sliding when the first events arrive; look again once it has settled.
@@ -214,6 +216,14 @@ class LegatoAccessibilityService : AccessibilityService() {
     private fun begin(handsFree: Boolean) {
         val fields = typer ?: return
         Graph.dictation.start(handsFree, FieldSink(fields, fields.focusedPackage()))
+        // This process can live for weeks without the app being opened, so the look for a
+        // new release starts here too. The updater spaces its own checks; the hour keeps a
+        // pending update from being asked about on every dictation.
+        val now = SystemClock.elapsedRealtime()
+        if (now - updateAskedAt >= UPDATE_ASK_MS) {
+            updateAskedAt = now
+            Graph.updater.check(force = false)
+        }
     }
 
     private fun modelMissing(): Boolean {
@@ -233,6 +243,7 @@ class LegatoAccessibilityService : AccessibilityService() {
     companion object {
         private const val DEBOUNCE_MS = 60L
         private const val SETTLE_MS = 400L
+        private const val UPDATE_ASK_MS = 60L * 60 * 1000
 
         private val connectedState = MutableStateFlow(false)
 

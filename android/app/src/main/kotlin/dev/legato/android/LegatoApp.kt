@@ -7,6 +7,8 @@ class LegatoApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Graph.init(this)
+        // The process often starts for the bubble alone, without the settings app ever opening.
+        Graph.updater.check(force = false)
     }
 
     @Suppress("DEPRECATION")

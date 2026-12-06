@@ -11,6 +11,7 @@ import dev.legato.android.dictation.DictationController
 import dev.legato.android.engine.ApiEngine
 import dev.legato.android.engine.LocalEngine
 import dev.legato.android.engine.ModelStore
+import dev.legato.android.update.Updater
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -55,10 +56,8 @@ object Graph {
     lateinit var dictation: DictationController
         private set
 
-    // ---- Updater slot -------------------------------------------------------------------
-    // The in-app updater belongs here: declare it next to the others and build it at the
-    // matching mark inside init().
-    // -------------------------------------------------------------------------------------
+    lateinit var updater: Updater
+        private set
 
     /** Builds everything. Safe to call more than once; only the first call does the work. */
     @Synchronized
@@ -80,7 +79,12 @@ object Graph {
         dictation = DictationController(
             app, appScope, settings, secrets, history, models, localEngine, apiEngine, recorder,
         )
-        // ---- Updater slot: build the updater here -------------------------------------------
+        updater = Updater(
+            app, appScope, http,
+            autoCheckEnabled = { settings.current.autoUpdateCheck },
+            getLastCheck = { settings.current.lastUpdateCheck },
+            setLastCheck = { time -> settings.update { it.copy(lastUpdateCheck = time) } },
+        )
         ready = true
     }
 }
