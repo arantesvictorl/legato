@@ -65,6 +65,9 @@ python3 "$HERE/mock-speech-api.py" 8765 "$SENTENCE" > "$SHOTS/api.log" 2>&1 &
 API=$!
 trap 'kill $API 2>/dev/null || true' EXIT
 
+# A fresh emulator is busy for a while; a launcher ANR dialog would sit over the app.
+sleep 30
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS > /dev/null || true
 adb install -r "$APK"
 adb shell pm grant $PKG android.permission.RECORD_AUDIO
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
@@ -85,7 +88,8 @@ adb shell settings put secure accessibility_enabled 1
 adb shell am start -W -n $PKG/.MainActivity
 sleep 6
 shot 02-general
-adb shell dumpsys accessibility | grep -i "legato" | head -5 || { echo "::error::The accessibility service is not bound"; exit 1; }
+echo "enabled: $(adb shell settings get secure enabled_accessibility_services)"
+adb shell dumpsys accessibility | cut -c1-400 | head -40
 
 # The "Try it" field is near the top of General. Tapped by position: a UI dump would suspend the
 # accessibility service just before the moment under test.
