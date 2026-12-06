@@ -146,13 +146,16 @@ read -r PX PY _ _ <<< "$(overlay_center)"
 adb shell input tap "${PX:-$BX}" "${PY:-$BY}"
 shot 09-not-caught
 shot 10-not-caught-later
-echo "notice window: $(overlay_center)"
+NOTICE=$(overlay_center)
+echo "notice window: $NOTICE"
 shot 10b-not-caught-later
+# The notice is wider than the pill before it, and the window has to have grown with it.
+read -r _ _ NW _ <<< "$NOTICE"
+[ "${NW:-0}" -gt 300 ] || { echo "::error::The window did not grow for the notice"; exit 1; }
 sleep 5
 shot 11-after-notice
 AFTER=$(overlay_center)
 echo "after the notice: $AFTER"
-adb logcat -d -v time -s Legato:V | tail -40
 read -r _ _ AW _ <<< "$AFTER"
 [ -n "$AFTER" ] && [ "$AW" -lt 250 ] || { echo "::error::The notice did not give way to the bubble"; exit 1; }
 
