@@ -26,6 +26,28 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Android only installs an update signed with the same key as the installed app, so releases
+    // are signed with one private key the release workflow takes from repository secrets.
+    // Without it (a local build, CI checks) the release build falls back to the debug key.
+    val keystorePath = System.getenv("LEGATO_KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath != null) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("LEGATO_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("LEGATO_KEY_ALIAS") ?: "legato"
+                keyPassword = System.getenv("LEGATO_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+            isMinifyEnabled = false
+        }
+    }
+
     buildFeatures {
         compose = true
         buildConfig = true

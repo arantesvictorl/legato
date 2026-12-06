@@ -21,4 +21,6 @@ jobs:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
       - run: ./gradlew :core:test :app:assembleDebug -Plegato.repo=${{ github.repository }}
