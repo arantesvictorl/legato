@@ -61,6 +61,19 @@ for block in re.split(r"\n  Window #", text):
 '
 }
 
+# Android drops a service that is enabled while its app counts as stopped, which on a slow
+# emulator can still be the case a few seconds after launch. So ask until it is bound.
+enable_service() {
+  for _ in 1 2 3 4 5 6; do
+    adb shell settings put secure enabled_accessibility_services $SERVICE
+    adb shell settings put secure accessibility_enabled 1
+    sleep 5
+    if adb shell dumpsys accessibility | grep "Bound services" | grep -q Legato; then return 0; fi
+  done
+  echo "::error::The accessibility service could not be enabled"
+  exit 1
+}
+
 python3 "$HERE/mock-speech-api.py" 8765 "$SENTENCE" > "$SHOTS/api.log" 2>&1 &
 API=$!
 trap 'kill $API 2>/dev/null || true' EXIT
@@ -85,10 +98,7 @@ adb shell "run-as $PKG sh -c 'cat > files/settings.json'" <<JSON
 JSON
 adb shell am start -W -n $PKG/.MainActivity
 sleep 4
-# Only now: Android drops a service enabled while its app is force-stopped.
-adb shell settings put secure enabled_accessibility_services $SERVICE
-adb shell settings put secure accessibility_enabled 1
-sleep 6
+enable_service
 shot 02-general
 echo "enabled: $(adb shell settings get secure enabled_accessibility_services)"
 adb shell dumpsys accessibility | grep -E "Bound services|Enabled services|Crashed services" | cut -c1-300
@@ -134,9 +144,7 @@ adb shell "run-as $PKG sh -c 'cat > files/settings.json'" <<JSON
 JSON
 adb shell am start -W -n $PKG/.MainActivity
 sleep 4
-adb shell settings put secure enabled_accessibility_services $SERVICE
-adb shell settings put secure accessibility_enabled 1
-sleep 6
+enable_service
 adb shell input tap $((${SIZE%x*} / 2)) $((${SIZE#*x} * 41 / 100))
 sleep 6
 read -r BX BY _ _ <<< "$(overlay_center)"
