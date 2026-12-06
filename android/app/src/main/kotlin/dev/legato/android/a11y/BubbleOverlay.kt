@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.view.Display
+import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.Surface
@@ -196,12 +197,14 @@ internal class BubbleOverlay(
         params.width = WindowManager.LayoutParams.WRAP_CONTENT
         params.height = WindowManager.LayoutParams.WRAP_CONTENT
         model.onWanted = { width, height ->
+            Log.i("Legato", "overlay: wanted ${width}x$height, window ${params.width}x${params.height}")
             if (width > 0 && height > 0 && (params.width != width || params.height != height)) {
                 container.post {
                     if (root === container && (params.width != width || params.height != height)) {
                         params.width = width
                         params.height = height
                         relayout(container)
+                        Log.i("Legato", "overlay: window ${width}x$height")
                     }
                 }
             }
