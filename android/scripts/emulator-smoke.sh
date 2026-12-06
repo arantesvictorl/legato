@@ -35,7 +35,12 @@ PY
 tap_node() {
   local at
   at=$(find_node "$1")
-  [ -n "$at" ] || { echo "::error::No \"$1\" on screen"; shot "missing-$2"; exit 1; }
+  if [ -z "$at" ]; then
+    echo "::error::No \"$1\" on screen"
+    shot "missing-$2"
+    grep -oE '(text|content-desc|package)="[^"]+"' "$SHOTS/ui.xml" | sort | uniq -c | head -60
+    exit 1
+  fi
   # shellcheck disable=SC2086
   adb shell input tap $at
 }
