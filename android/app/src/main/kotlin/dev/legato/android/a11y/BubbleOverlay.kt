@@ -191,6 +191,21 @@ internal class BubbleOverlay(
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) place()
         }
         container.alpha = 0f
+        // The window takes the size the content asks for. The answer comes during a layout
+        // pass, so the window is changed right after it.
+        params.width = WindowManager.LayoutParams.WRAP_CONTENT
+        params.height = WindowManager.LayoutParams.WRAP_CONTENT
+        model.onWanted = { width, height ->
+            if (width > 0 && height > 0 && (params.width != width || params.height != height)) {
+                container.post {
+                    if (root === container && (params.width != width || params.height != height)) {
+                        params.width = width
+                        params.height = height
+                        relayout(container)
+                    }
+                }
+            }
+        }
 
         lifecycle.start()
         readScreen()
@@ -246,6 +261,13 @@ internal class BubbleOverlay(
     // Placement
 
     private fun readScreen() {
+        measureScreen()
+        // Between the side insets, so a long message never runs under a cutout.
+        val room = screen.width() - insets.left - insets.right
+        if (room > 0) model.screenWidth = room
+    }
+
+    private fun measureScreen() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val metrics = windows.currentWindowMetrics
             screen.set(metrics.bounds)

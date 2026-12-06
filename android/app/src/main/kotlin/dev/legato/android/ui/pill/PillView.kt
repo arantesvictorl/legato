@@ -75,7 +75,8 @@ private const val SPRING_STIFFNESS = 503f
  * [levels] holds [PILL_BAR_COUNT] values in 0..1, oldest first. Pass a new array for each
  * update: an array changed in place is the same instance and would not be drawn again.
  * [still] renders a static frame with no running animations. [scale] multiplies every
- * dimension of the Mac pill (24dp tall at 1).
+ * dimension of the Mac pill (24dp tall at 1). [animateSize] off makes the pill take its new
+ * width at once, for a host that has to resize a window around it.
  */
 @Composable
 fun PillView(
@@ -85,6 +86,7 @@ fun PillView(
     still: Boolean = false,
     scale: Float = 1f,
     onClick: (() -> Unit)? = null,
+    animateSize: Boolean = true,
 ) {
     val hidden = state is PillState.Hidden
     // Starts hidden so a pill that enters the composition already showing still springs in.
@@ -108,7 +110,7 @@ fun PillView(
     if (!hidden) last[0] = state
     val content = if (hidden) last[0] ?: state else state
 
-    val sized = if (still) Modifier else Modifier.animateContentSize(spring<IntSize>(SPRING_DAMPING, SPRING_STIFFNESS))
+    val sized = if (still || !animateSize) Modifier else Modifier.animateContentSize(spring<IntSize>(SPRING_DAMPING, SPRING_STIFFNESS))
     val tappable = if (onClick != null && !hidden) Modifier.clickable(onClick = onClick) else Modifier
 
     Box(

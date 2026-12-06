@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.legato.android.R
@@ -74,6 +76,10 @@ internal class OverlayModel {
     var onPrimary: () -> Unit = {}
     /** What a tap on the ✕ does. */
     var onClose: () -> Unit = {}
+    /** The widest the content may be, in pixels. */
+    var screenWidth by mutableStateOf(Constraints.Infinity)
+    /** The size the content wants, in pixels, reported on every layout. */
+    var onWanted: (width: Int, height: Int) -> Unit = { _, _ -> }
 }
 
 /**
@@ -122,11 +128,25 @@ internal fun OverlayContent(
     )
     val closable = pill is PillState.Recording || pill is PillState.Failed || pill is PillState.Notice
     val onLeft = model.onLeft
+    val screenWidth = model.screenWidth
 
     // Left and right mean the screen's edges here, whatever the language's direction.
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             modifier = Modifier
+                // The content is measured against the screen, not against the window it is in,
+                // and the window is then resized to fit. Left to size itself, the window on some
+                // phones kept the width of the previous state and cut a longer message short.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(Constraints(maxWidth = screenWidth))
+                    model.onWanted(placeable.width, placeable.height)
+                    val width = placeable.width.coerceIn(constraints.minWidth, constraints.maxWidth)
+                    val height = placeable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                    layout(width, height) {
+                        // Until the window has caught up, keep the side on the screen edge in view.
+                        placeable.place(if (onLeft) 0 else width - placeable.width, (height - placeable.height) / 2)
+                    }
+                }
                 .padding(OVERLAY_PADDING_DP.dp)
                 .defaultMinSize(minHeight = BUBBLE_SIZE_DP.dp)
                 .graphicsLayer {
@@ -168,6 +188,7 @@ internal fun OverlayContent(
                                 }
                             },
                         scale = PILL_SCALE,
+                        animateSize = false,
                     )
                     if (onLeft) CloseSlot(closable && active, closeLabel, model, onLeft)
                 }

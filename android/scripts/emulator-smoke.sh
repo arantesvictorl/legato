@@ -144,10 +144,8 @@ adb shell input tap "$BX" "$BY"
 sleep 3
 read -r PX PY _ _ <<< "$(overlay_center)"
 adb shell input tap "${PX:-$BX}" "${PY:-$BY}"
-sleep 1
 shot 09-not-caught
 echo "notice window: $(overlay_center)"
-sleep 1
 shot 10-not-caught-later
 sleep 5
 shot 11-after-notice
