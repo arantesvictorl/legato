@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -8,7 +9,7 @@ plugins {
 }
 
 // The version lives in version.properties so the release workflow can check it against the tag.
-val versionProps = java.util.Properties().apply { file("../version.properties").inputStream().use { load(it) } }
+val versionProps = Properties().apply { file("../version.properties").inputStream().use { load(it) } }
 
 android {
     namespace = "dev.legato.android"
