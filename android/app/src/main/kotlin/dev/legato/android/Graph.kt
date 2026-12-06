@@ -8,6 +8,7 @@ import dev.legato.android.data.HistoryRepository
 import dev.legato.android.data.Secrets
 import dev.legato.android.data.SettingsStore
 import dev.legato.android.dictation.DictationController
+import dev.legato.core.Settings
 import dev.legato.android.engine.ApiEngine
 import dev.legato.android.engine.LocalEngine
 import dev.legato.android.engine.ModelStore
@@ -68,7 +69,11 @@ object Graph {
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .build()
-        settings = SettingsStore(File(app.filesDir, "settings.json"))
+        settings = SettingsStore(File(app.filesDir, "settings.json")) {
+            // A first run dictates in the phone's language, not in a fixed one.
+            val locales = app.resources.configuration.locales
+            Settings(language = Settings.languageFor(List(locales.size()) { locales[it].toLanguageTag() }))
+        }
         secrets = Secrets(app)
         history = HistoryRepository(File(app.filesDir, "history"))
         models = ModelStore(app, appScope, http)

@@ -13,8 +13,10 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowInsets
@@ -101,8 +103,9 @@ internal class BubbleOverlay(
         place()
     }
 
-    /** The keyboard's top edge in screen pixels, or null when no keyboard is open. */
-    fun setKeyboardTop(top: Int?) {
+    /** Where the keyboard is, in screen pixels, or null when no keyboard is open. */
+    fun setKeyboard(bounds: Rect?) {
+        val top = if (bounds != null && isDocked(bounds)) bounds.top else null
         if (keyboardTop == top) return
         keyboardTop = top
         place()
@@ -140,7 +143,8 @@ internal class BubbleOverlay(
         layout.gravity = Gravity.TOP or Gravity.RIGHT
         layout.title = "Legato"
         // Positions are in whole-screen pixels, so the window must not be shifted by the
-        // system bars or a display cutout.
+        // system bars or a display cutout. Before Android 11 the system still keeps the
+        // window off the navigation bar; readScreen() accounts for that.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             layout.fitInsetsTypes = 0
             layout.layoutInDisplayCutoutMode =
@@ -178,6 +182,11 @@ internal class BubbleOverlay(
             ),
         )
         container.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            // The bubble hangs on the screen edge, where a sideways drag would otherwise
+            // be taken by the system as the Back gesture.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                container.systemGestureExclusionRects = listOf(Rect(0, 0, right - left, bottom - top))
+            }
             // The resting height depends on the window's own height.
             if (right - left != oldRight - oldLeft || bottom - top != oldBottom - oldTop) place()
         }
@@ -245,12 +254,73 @@ internal class BubbleOverlay(
             )
             insets.set(bars.left, bars.top, bars.right, bars.bottom)
         } else {
-            val size = Point()
-            @Suppress("DEPRECATION")
-            windows.defaultDisplay.getRealSize(size)
-            screen.set(0, 0, size.x, size.y)
-            insets.set(0, statusBarHeight(), 0, 0)
+            readScreenLegacy()
         }
+    }
+
+    /**
+     * Android 9 and 10 lay this window out in the screen minus the navigation bar, with
+     * no regard for a display cutout. [screen] is that frame, with its own left edge as 0
+     * (the window's x counts from there), and the cutout becomes an inset.
+     */
+    @Suppress("DEPRECATION")
+    private fun readScreenLegacy() {
+        val display = windows.defaultDisplay
+        val real = Point()
+        val usable = Point()
+        display.getRealSize(real)
+        display.getSize(usable)
+        val rotation = display.rotation
+        val cutout = legacyCutout(display, rotation)
+        // The usable size leaves out the navigation bar and the cutout.
+        val barSide = (real.x - usable.x - cutout.left - cutout.right).coerceAtLeast(0)
+        val barBottom = (real.y - usable.y - cutout.top - cutout.bottom).coerceAtLeast(0)
+        // A navigation bar on the side is on the right, except with the screen turned this way.
+        val barLeft = if (rotation == Surface.ROTATION_270) barSide else 0
+        val barRight = barSide - barLeft
+        screen.set(0, 0, real.x - barSide, real.y)
+        insets.set(
+            (cutout.left - barLeft).coerceAtLeast(0),
+            maxOf(statusBarHeight(), cutout.top),
+            (cutout.right - barRight).coerceAtLeast(0),
+            barBottom + cutout.bottom,
+        )
+    }
+
+    /** The display cutout as insets from the edges of the whole screen. */
+    @Suppress("DEPRECATION")
+    private fun legacyCutout(display: Display, rotation: Int): Rect {
+        val result = Rect()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val cutout = display.cutout ?: return result
+            result.set(cutout.safeInsetLeft, cutout.safeInsetTop, cutout.safeInsetRight, cutout.safeInsetBottom)
+            return result
+        }
+        // Android 9 only tells a window about the cutout once it is attached, and then
+        // relative to where the window is. The status bar is as tall as the notch there.
+        if (!hasCutout()) return result
+        val notch = portraitStatusBarHeight()
+        when (rotation) {
+            Surface.ROTATION_90 -> result.left = notch
+            Surface.ROTATION_180 -> result.bottom = notch
+            Surface.ROTATION_270 -> result.right = notch
+            else -> result.top = notch
+        }
+        return result
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun hasCutout(): Boolean = try {
+        val id = service.resources.getIdentifier("config_mainBuiltInDisplayCutout", "string", "android")
+        id > 0 && service.resources.getString(id).isNotBlank()
+    } catch (_: Throwable) {
+        false
+    }
+
+    @SuppressLint("InternalInsetResource", "DiscouragedApi")
+    private fun portraitStatusBarHeight(): Int {
+        val id = service.resources.getIdentifier("status_bar_height_portrait", "dimen", "android")
+        return if (id > 0) service.resources.getDimensionPixelSize(id) else statusBarHeight()
     }
 
     @SuppressLint("InternalInsetResource", "DiscouragedApi")
@@ -268,6 +338,17 @@ internal class BubbleOverlay(
         val floor = screen.height() - insets.bottom
         val keyboard = keyboardTop ?: return floor
         return keyboard.coerceIn(topLimit(), floor)
+    }
+
+    /**
+     * True when the keyboard sits on the bottom of the screen and leaves room above it. A
+     * floating keyboard, or one that fills the screen in landscape, is no floor to rest
+     * on: the bubble then uses the whole height.
+     */
+    private fun isDocked(keyboard: Rect): Boolean {
+        val floor = screen.height() - insets.bottom
+        val tolerance = (DOCK_TOLERANCE_DP * density).roundToInt()
+        return keyboard.bottom >= floor - tolerance && keyboard.top - topLimit() >= 2 * estimatedHeight()
     }
 
     /** Pixels the window can travel vertically between its limits. */
@@ -431,6 +512,7 @@ internal class BubbleOverlay(
         const val SIDE_RIGHT = "right"
         private const val FADE_MS = 160L
         private const val GLIDE_MS = 180L
+        private const val DOCK_TOLERANCE_DP = 8
     }
 }
 

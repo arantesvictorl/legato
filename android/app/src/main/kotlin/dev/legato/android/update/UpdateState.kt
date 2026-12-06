@@ -19,8 +19,11 @@ sealed interface UpdateState {
 
     data object Verifying : UpdateState
 
-    /** Handed to Android. It may be showing its own confirmation over the app. */
+    /** Handed to Android, which replaces the app (and ends this process) when it is done. */
     data object Installing : UpdateState
+
+    /** Android waits for the user to agree in its own dialog. See [Updater.confirm]. */
+    data object Confirming : UpdateState
 
     /** The user has to allow Legato to install apps, once. See [Updater.permissionIntent]. */
     data class NeedsPermission(val info: ReleaseInfo) : UpdateState

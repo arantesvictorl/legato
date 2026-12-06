@@ -92,6 +92,9 @@ class ModelStore(
     private val calls = HashMap<LocalModel, Call>()
     private val states = MutableStateFlow(LocalModel.entries.associateWith { onDisk(it) })
 
+    // Which downloads the user asked for and has not taken back. See [resumeWanted].
+    private val wanted = this.context.getSharedPreferences("model_downloads", Context.MODE_PRIVATE)
+
     val state: StateFlow<Map<LocalModel, ModelState>> = states.asStateFlow()
 
     fun state(model: LocalModel): ModelState = states.value[model] ?: ModelState.NotDownloaded
@@ -115,6 +118,7 @@ class ModelStore(
                 set(model, ModelState.Ready)
                 return
             }
+            wanted.edit().putBoolean(model.id, true).apply()
             set(model, ModelState.Downloading(progress(model, partialBytes(model)), partialBytes(model), model.totalBytes))
             lateinit var started: Job
             started = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
@@ -145,6 +149,7 @@ class ModelStore(
     /** Stops a download in progress. What was fetched so far is kept. */
     fun cancel(model: LocalModel) {
         synchronized(lock) {
+            wanted.edit().remove(model.id).apply()
             jobs[model]?.cancel()
             // A read stuck on a dead connection only notices when its call is cancelled.
             calls[model]?.cancel()
@@ -156,8 +161,25 @@ class ModelStore(
         synchronized(lock) {
             jobs.remove(model)?.cancel()
             calls.remove(model)?.cancel()
+            wanted.edit().remove(model.id).apply()
             directory(model).deleteRecursively()
             set(model, ModelState.NotDownloaded)
+        }
+    }
+
+    /**
+     * Starts again the downloads that were asked for and did not finish: Android freezes or
+     * ends a process in the background, and nothing else brings a download back. For the
+     * activity to call when it comes to the front. One that failed waits for "Try again".
+     */
+    fun resumeWanted() {
+        for (model in LocalModel.entries) {
+            if (!wanted.getBoolean(model.id, false)) continue
+            if (isDownloaded(model)) {
+                wanted.edit().remove(model.id).apply()
+            } else if (state(model) !is ModelState.Failed) {
+                download(model)
+            }
         }
     }
 

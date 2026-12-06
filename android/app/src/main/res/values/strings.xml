@@ -26,13 +26,15 @@
     <string name="step_done">Done</string>
     <string name="step_pending">Pending</string>
     <string name="step_microphone">Microphone</string>
-    <string name="step_microphone_detail">To hear what you dictate.</string>
+    <string name="step_microphone_detail">To hear what you dictate. Choose \"While using the app\": \"Only this time\" stops working when the screen turns off.</string>
     <string name="step_bubble">Floating bubble</string>
     <string name="step_bubble_detail">Legato uses an accessibility service to notice when the keyboard opens, show its bubble, and type the text for you. It reads the screen for nothing else.</string>
-    <string name="step_restricted">If Android says the setting is restricted</string>
-    <string name="step_restricted_detail">Apps installed from outside a store start locked. In App info, tap ⋮ and choose \"Allow restricted settings\", then come back.</string>
+    <string name="step_bubble_path">In Accessibility, open \"Installed apps\" (\"Downloaded apps\" on a Pixel), choose Legato and turn it on.</string>
+    <string name="step_bubble_stopped">The service is switched on but has stopped. In the Accessibility settings, turn Legato off and on again.</string>
+    <string name="step_restricted_detail">If the switch is greyed out or Android says the setting is restricted: tap it once, come back here, open App info, tap ⋮ and choose \"Allow restricted settings\".</string>
     <string name="step_model">Speech model</string>
     <string name="step_model_detail">%1$s, %2$s. Runs on this phone; nothing you say leaves it.</string>
+    <string name="step_model_downloading">Downloading %1$d%%. It may pause while Legato is in the background, and carries on when you come back.</string>
     <string name="step_api_instead">Use an API instead</string>
     <string name="step_api_instead_detail">No download. Your audio is sent to the service you choose.</string>
     <string name="step_notifications">Notifications</string>
@@ -66,6 +68,7 @@
     <string name="keep_always">Always</string>
     <string name="general_keep_note">After this long without dictating, the model leaves memory. It comes back while you speak, so you rarely wait.</string>
     <string name="api_note">Any service with the OpenAI transcription API works: Groq, OpenAI, or a server of your own. Your audio is sent to it.</string>
+    <string name="api_key_missing">Add the key for this service. Without it, every dictation is refused.</string>
     <string name="general_language">Language</string>
     <string name="language_detect">Detect</string>
 
@@ -79,6 +82,7 @@
     <string name="cleanup_app_placeholder">com.example.app</string>
     <string name="cleanup_add_app">Add app</string>
     <string name="cleanup_apps_note">Apps are listed by package name, the last part of their Play Store address (after \"id=\").</string>
+    <string name="cleanup_key_missing">Cleanup will not run until you add the key for this service.</string>
     <string name="cleanup_note">Removes filler words and fixes punctuation. Off by default because it adds a short wait. The text goes to the service you choose.</string>
 
     <string name="general_behaviour">Behaviour</string>

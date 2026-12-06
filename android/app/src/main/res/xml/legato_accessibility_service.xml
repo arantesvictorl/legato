@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Only what the bubble needs: window changes to notice the keyboard, focus changes to
-     notice password fields, and window content to type into the focused field. -->
+     notice password fields, and window content to type into the focused field. From
+     Android 13 the text is typed through the field's input connection, as a keyboard does. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowsChanged|typeWindowStateChanged|typeViewFocused"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagInputMethodEditor"
     android:canRetrieveWindowContent="true"
     android:description="@string/a11y_service_description"
     android:notificationTimeout="100"

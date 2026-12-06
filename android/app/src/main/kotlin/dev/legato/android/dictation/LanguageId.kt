@@ -17,21 +17,25 @@ internal class LanguageId(context: Context) {
         try {
             val manager = context.getSystemService(TextClassificationManager::class.java) ?: return 1.0
             val detected = manager.textClassifier.detectLanguage(TextLanguage.Request.Builder(text).build())
-            var expected = 0f
+            var expected = false
             var other = 0f
             for (index in 0 until detected.localeHypothesisCount) {
                 val locale = detected.getLocale(index)
-                val score = detected.getConfidenceScore(locale)
-                if (locale.language == language) expected = maxOf(expected, score) else other = maxOf(other, score)
+                val code = locale.language
+                // "Undetermined" is the classifier giving up on a short text, not a vote for a language.
+                if (code.isEmpty() || code == "und") continue
+                if (code == language) expected = true else other = maxOf(other, detected.getConfidenceScore(locale))
             }
-            // Only a confident vote for some other language counts as evidence.
-            return if (other >= CONFIDENT) expected.toDouble() else 1.0
+            // The speech model gives no confidence to weigh this against, and short texts in close
+            // languages are easy to mistake. So only a near-certain vote for another language, with
+            // the expected one not even among the guesses, holds a dictation back.
+            return if (other >= CONFIDENT && !expected) 0.0 else 1.0
         } catch (_: Throwable) {
             return 1.0
         }
     }
 
     private companion object {
-        const val CONFIDENT = 0.7f
+        const val CONFIDENT = 0.9f
     }
 }

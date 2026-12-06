@@ -299,7 +299,7 @@ private fun ColumnScope.CleanupFields(settings: Settings) {
             model = value
             Graph.settings.update { it.copy(cleanupModel = value.trim()) }
         },
-        placeholder = "llama-3.3-70b-versatile",
+        placeholder = Settings.DEFAULT_CLEANUP_MODEL,
     )
     RowDivider()
     FieldRow(
@@ -311,6 +311,10 @@ private fun ColumnScope.CleanupFields(settings: Settings) {
         },
         secret = true,
     )
+    // Without the key the service refuses, and the text is typed as dictated with no sign why.
+    if (key.isBlank() && needsKey(address)) {
+        Note(stringResource(R.string.cleanup_key_missing), error = true)
+    }
     RowDivider()
     FieldRow(
         label = stringResource(R.string.cleanup_instructions),

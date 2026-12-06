@@ -10,7 +10,9 @@
     <string name="update_install">Atualizar</string>
     <string name="update_downloading">Baixando %1$d%%</string>
     <string name="update_verifying">Verificando…</string>
-    <string name="update_installing">Instalando…</string>
+    <string name="update_installing">Instalando… O Legato fecha quando terminar. Abra de novo pela lista de apps.</string>
+    <string name="update_confirming">O Android pede que você confirme a atualização.</string>
+    <string name="update_continue">Continuar</string>
     <string name="update_needs_permission">Permita que o Legato instale as próprias atualizações. O Android pede isso uma vez só.</string>
     <string name="update_allow">Permitir</string>
     <string name="update_retry">Tentar de novo</string>
@@ -19,6 +21,10 @@
 
     <string name="update_notification_channel">Atualizações</string>
     <string name="update_notification_text">Toque para atualizar.</string>
+    <string name="update_confirm_notification">O Legato %1$s está pronto para instalar</string>
+    <string name="update_confirm_notification_text">Toque para confirmar.</string>
+    <string name="update_done_notification">O Legato foi atualizado para a versão %1$s</string>
+    <string name="update_done_notification_text">Toque para abrir.</string>
 
     <string name="update_error_network">Não foi possível falar com o GitHub. Confira sua conexão.</string>
     <string name="update_error_server">O GitHub respondeu com um erro (%1$d).</string>

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.SystemClock
 import dev.legato.android.R
+import dev.legato.android.audio.AudioFocus
 import dev.legato.android.audio.Recorder
 import dev.legato.android.audio.RecorderException
 import dev.legato.android.data.HistoryRepository
@@ -57,6 +58,7 @@ class DictationController(
     private val main: CoroutineScope = scope + Dispatchers.Main.immediate
     private val haptics = Haptics(context)
     private val languageId = LanguageId(context)
+    private val audioFocus = AudioFocus(context)
     private val store get() = history.store
 
     private val pillState = MutableStateFlow<PillState>(PillState.Hidden)
@@ -68,7 +70,8 @@ class DictationController(
     private var working = 0
     private var workingSince = 0L
     private var workingTicker: Job? = null
-    private var lastFailed: String? = null
+    /** A failure or notice that came up during a recording, kept until the pill is free to show it. */
+    private var heldFlash: Pair<PillState, Long>? = null
     /** Where the text of the recording in progress is headed. */
     private var recordingSink: TextSink? = null
     private var targetApp: String? = null
@@ -83,9 +86,6 @@ class DictationController(
     val inFlight: StateFlow<Set<String>> = flying.asStateFlow()
 
     val isRecording: Boolean get() = recorder.isRecording
-
-    /** True when a failed dictation is waiting for [retry]. */
-    val canRetry: Boolean get() = lastFailed != null
 
     /**
      * The field to type into when a call does not bring its own: retries and anything
@@ -118,18 +118,26 @@ class DictationController(
         val current = settings.current
         if (current.engine == EngineKind.LOCAL && !models.isDownloaded(current.localModel)) {
             // Better said now than after a minute of talking.
-            flash(PillState.Failed(context.getString(R.string.dictation_model_missing)), 4000)
+            flash(PillState.Failed(context.getString(R.string.dictation_model_missing), opensApp = true), 4000)
             return false
         }
         try {
             recorder.start()
         } catch (failure: RecorderException) {
-            flash(PillState.Failed(failure.message ?: context.getString(R.string.dictation_no_microphone)), 4000)
+            flash(
+                PillState.Failed(
+                    failure.message ?: context.getString(R.string.dictation_no_microphone),
+                    opensApp = failure.reason == RecorderException.Reason.NO_PERMISSION,
+                ),
+                4000,
+            )
             return false
         } catch (_: Throwable) {
             flash(PillState.Failed(context.getString(R.string.dictation_no_microphone)), 4000)
             return false
         }
+        // Pauses music and the like, so it is not recorded along with the voice.
+        audioFocus.request()
         this.handsFree = handsFree
         recordingSink = sink ?: this.sink
         targetApp = recordingSink?.packageName
@@ -145,20 +153,24 @@ class DictationController(
     fun stop() {
         if (!recorder.isRecording) return
         val samples = recorder.stop()
+        audioFocus.abandon()
         val sink = recordingSink
         val app = targetApp
         recordingSink = null
         val current = settings.current
         if (current.haptics) haptics.tick()
         if (samples.size <= SAMPLE_RATE / 4) {
-            refreshPill()
+            if (!showHeldFlash()) refreshPill()
             return
         }
         if (samples.none { it != 0f }) {
             // Pure digital silence: the system kept the microphone from this app.
+            // Anything held from an earlier dictation follows when this has had its time.
             flash(PillState.Failed(context.getString(R.string.dictation_no_sound)), 4000)
             return
         }
+        // What an earlier dictation had to say goes up now; it outranks "working" for its time.
+        showHeldFlash()
         beginWork()
         main.launch {
             val entry = try {
@@ -166,12 +178,13 @@ class DictationController(
                 withContext(Dispatchers.IO) {
                     store.begin(samples, engineName(current), context.getString(R.string.dictation_interrupted), app)
                 }
-            } catch (failure: Throwable) {
-                endWork()
-                flash(PillState.Failed(failure.message ?: context.getString(R.string.dictation_failed_retry)), 4000)
-                return@launch
+            } catch (_: Throwable) {
+                // A full disk, most likely. The samples are still in memory and no engine needs
+                // the disk, so the text can still be typed; only the history goes without it.
+                null
             }
-            transcribe(samples, entry.id, sink, insert = true, app = app, verify = true)
+            // Without an entry there is nothing to retry from, so nothing is held back for a second look.
+            transcribe(samples, entry?.id, sink, insert = true, app = app, verify = entry != null)
             endWork()
         }
     }
@@ -180,17 +193,20 @@ class DictationController(
     fun cancel() {
         if (!recorder.isRecording) return
         recorder.cancel()
+        audioFocus.abandon()
         recordingSink = null
-        refreshPill()
+        if (!showHeldFlash()) refreshPill()
     }
 
     // Transcription
 
-    /** Runs the last failed dictation again and types the result, like tapping the failed pill. */
-    fun retry() {
-        val id = lastFailed ?: return
+    /**
+     * Runs a failed dictation again and types the result. [entryId] comes from the failure the
+     * pill is showing, so a tap never brings back some older dictation.
+     */
+    fun retry(entryId: String) {
         cancelFlash()
-        rerun(id, insert = true)
+        rerun(entryId, insert = true)
     }
 
     /** Transcribes a history entry again from its audio. The text is copied, not typed. */
@@ -201,7 +217,7 @@ class DictationController(
     /** Hides a failure or a notice before its time is up. */
     fun dismiss() {
         cancelFlash()
-        refreshPill()
+        if (!showHeldFlash()) refreshPill()
     }
 
     private fun rerun(id: String, insert: Boolean) {
@@ -215,7 +231,6 @@ class DictationController(
             }
             if (samples == null) {
                 endWork()
-                if (lastFailed == id) lastFailed = null
                 flash(PillState.Failed(context.getString(R.string.dictation_audio_missing)), 4000)
                 return@launch
             }
@@ -227,11 +242,14 @@ class DictationController(
         }
     }
 
+    /** [id] is the history entry to keep up to date, or null when the audio could not be saved. */
     private fun transcribe(
-        samples: FloatArray, id: String, sink: TextSink?, insert: Boolean, app: String?, verify: Boolean,
+        samples: FloatArray, id: String?, sink: TextSink?, insert: Boolean, app: String?, verify: Boolean,
     ) {
-        if (id in flying.value) return
-        flying.update { it + id }
+        if (id != null && id in flying.value) return
+        // An unsaved dictation still counts as in flight, under a name no entry has.
+        val flight = id ?: "unsaved-${SystemClock.elapsedRealtimeNanos()}"
+        flying.update { it + flight }
         beginWork()
         val current = settings.current
         main.launch {
@@ -244,15 +262,16 @@ class DictationController(
                 }
                 endWork()
                 ended = true
-                if (lastFailed == id) lastFailed = null
                 if (result.isEmpty()) {
-                    withContext(Dispatchers.IO) { store.remove(id) }
+                    if (id != null) withContext(Dispatchers.IO) { store.remove(id) }
                     flash(PillState.Notice(context.getString(R.string.dictation_not_caught)), 1600)
                     return@launch
                 }
-                withContext(Dispatchers.IO) {
-                    store.complete(id, result, engineName(current))
-                    store.prune(settings.current.historyLimit)
+                if (id != null) {
+                    withContext(Dispatchers.IO) {
+                        store.complete(id, result, engineName(current))
+                        store.prune(settings.current.historyLimit)
+                    }
                 }
                 val typed = insert && sink != null && try {
                     sink.insert(result)
@@ -260,7 +279,11 @@ class DictationController(
                     false
                 }
                 if (typed) {
-                    refreshPill()
+                    if (id == null) {
+                        flash(PillState.Notice(context.getString(R.string.dictation_not_saved)), 2500)
+                    } else {
+                        refreshPill()
+                    }
                 } else {
                     copy(result)
                     flash(PillState.Notice(context.getString(R.string.dictation_copied)), 1600)
@@ -270,18 +293,31 @@ class DictationController(
             } catch (unclear: Unclear) {
                 if (!ended) endWork()
                 ended = true
-                record(id, context.getString(R.string.dictation_other_language, unclear.heard))
-                flash(PillState.Notice(context.getString(R.string.dictation_not_caught)), 1600)
+                // The check can be wrong, so the miss is cheap: one tap types what was heard.
+                if (id != null) record(id, context.getString(R.string.dictation_other_language, unclear.heard))
+                flash(PillState.Failed(context.getString(R.string.dictation_unsure), retryId = id), 6000)
             } catch (failure: Throwable) {
                 if (!ended) endWork()
                 ended = true
-                record(id, failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName)
-                lastFailed = id
-                val message = if (failure is EngineException && failure.showInPill) failure.message else null
-                flash(PillState.Failed(message ?: context.getString(R.string.dictation_failed_retry)), 10_000)
+                if (id != null) record(id, failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName)
+                val engine = failure as? EngineException
+                val message = when {
+                    engine != null && engine.showInPill -> engine.message
+                    // "Tap to retry" would be a lie without saved audio to retry from.
+                    id == null -> context.getString(R.string.dictation_not_saved)
+                    else -> null
+                }
+                flash(
+                    PillState.Failed(
+                        message ?: context.getString(R.string.dictation_failed_retry),
+                        retryId = id,
+                        opensApp = engine?.fixedInApp == true,
+                    ),
+                    10_000,
+                )
             } finally {
                 if (!ended) endWork()
-                flying.update { it - id }
+                flying.update { it - flight }
             }
         }
     }
@@ -290,7 +326,9 @@ class DictationController(
         when (current.engine) {
             EngineKind.LOCAL -> {
                 if (!models.isDownloaded(current.localModel)) {
-                    throw EngineException(context.getString(R.string.dictation_model_missing), showInPill = true)
+                    throw EngineException(
+                        context.getString(R.string.dictation_model_missing), showInPill = true, fixedInApp = true,
+                    )
                 }
                 val text = localEngine.transcribe(samples, current.localModel)
                 val seconds = samples.size.toDouble() / SAMPLE_RATE
@@ -312,7 +350,7 @@ class DictationController(
         val cleaned = try {
             withTimeoutOrNull(CLEANUP_TIMEOUT_MS) {
                 apiEngine.cleanUp(
-                    text, current.cleanupBaseURL, current.cleanupModel, secrets.get(Secrets.CLEANUP_KEY),
+                    text, current.cleanupBaseURL, current.effectiveCleanupModel, secrets.get(Secrets.CLEANUP_KEY),
                     current.cleanupPrompt,
                 )
             }
@@ -386,16 +424,28 @@ class DictationController(
 
     private fun flash(state: PillState, millis: Long) {
         // Never cover a recording in progress: its bars and stop button matter more.
-        // A failure is still reachable from the History screen.
-        if (recorder.isRecording) return
+        // It is shown once the recording ends. A failure is never displaced by a mere notice.
+        if (recorder.isRecording) {
+            if (state is PillState.Failed || heldFlash?.first !is PillState.Failed) heldFlash = state to millis
+            return
+        }
         hideJob?.cancel()
         flashing = true
         pillState.value = state
         hideJob = main.launch {
             delay(millis)
             flashing = false
-            refreshPill()
+            if (!showHeldFlash()) refreshPill()
         }
+    }
+
+    /** Shows what [flash] had to keep back during a recording. False when there was nothing. */
+    private fun showHeldFlash(): Boolean {
+        val (state, millis) = heldFlash ?: return false
+        if (recorder.isRecording) return false
+        heldFlash = null
+        flash(state, millis)
+        return true
     }
 
     private fun cancelFlash() {

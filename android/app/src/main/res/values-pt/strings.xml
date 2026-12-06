@@ -24,13 +24,15 @@
     <string name="step_done">Feito</string>
     <string name="step_pending">Pendente</string>
     <string name="step_microphone">Microfone</string>
-    <string name="step_microphone_detail">Para ouvir o que você dita.</string>
+    <string name="step_microphone_detail">Para ouvir o que você dita. Escolha \"Durante o uso do app\": \"Apenas esta vez\" para de funcionar quando a tela apaga.</string>
     <string name="step_bubble">Bolha flutuante</string>
     <string name="step_bubble_detail">O Legato usa um serviço de acessibilidade para perceber quando o teclado abre, mostrar a bolha e digitar o texto por você. Ele não lê a tela para mais nada.</string>
-    <string name="step_restricted">Se o Android disser que a configuração é restrita</string>
-    <string name="step_restricted_detail">Apps instalados fora de uma loja começam bloqueados. Em Info do app, toque em ⋮ e escolha \"Permitir configurações restritas\"; depois volte aqui.</string>
+    <string name="step_bubble_path">Em Acessibilidade, abra \"Apps instalados\" (\"Apps transferidos por download\" no Pixel), escolha o Legato e ative.</string>
+    <string name="step_bubble_stopped">O serviço está ativado, mas parou. Nos ajustes de Acessibilidade, desative o Legato e ative de novo.</string>
+    <string name="step_restricted_detail">Se a chave estiver cinza ou o Android disser que a configuração é restrita: toque nela uma vez, volte aqui, abra Info do app, toque em ⋮ e escolha \"Permitir configurações restritas\".</string>
     <string name="step_model">Modelo de voz</string>
     <string name="step_model_detail">%1$s, %2$s. Roda neste celular; nada do que você diz sai dele.</string>
+    <string name="step_model_downloading">Baixando %1$d%%. Pode pausar com o Legato em segundo plano, e continua quando você volta.</string>
     <string name="step_api_instead">Usar uma API</string>
     <string name="step_api_instead_detail">Sem download. Seu áudio é enviado ao serviço que você escolher.</string>
     <string name="step_notifications">Notificações</string>
@@ -64,6 +66,7 @@
     <string name="keep_always">Sempre</string>
     <string name="general_keep_note">Depois desse tempo sem ditar, o modelo sai da memória. Ele volta enquanto você fala, então a espera é rara.</string>
     <string name="api_note">Serve qualquer serviço com a API de transcrição da OpenAI: Groq, OpenAI ou um servidor seu. Seu áudio é enviado para ele.</string>
+    <string name="api_key_missing">Adicione a chave deste serviço. Sem ela, todo ditado é recusado.</string>
     <string name="general_language">Idioma</string>
     <string name="language_detect">Detectar</string>
 
@@ -77,6 +80,7 @@
     <string name="cleanup_app_placeholder">com.exemplo.app</string>
     <string name="cleanup_add_app">Adicionar</string>
     <string name="cleanup_apps_note">Os aplicativos são listados pelo nome do pacote, a última parte do endereço na Play Store (depois de \"id=\").</string>
+    <string name="cleanup_key_missing">A limpeza não roda enquanto você não adicionar a chave deste serviço.</string>
     <string name="cleanup_note">Tira vícios de fala e ajusta a pontuação. Vem desligado porque soma uma pequena espera. O texto vai ao serviço escolhido.</string>
 
     <string name="general_behaviour">Comportamento</string>

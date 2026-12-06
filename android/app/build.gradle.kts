@@ -9,7 +9,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// version.properties holds the major.minor people see. CI appends its run number, which is also
+// version.properties holds the major.minor people see. CI appends its build number, which is also
 // the versionCode, so every published build is newer than the one before it.
 val versionProps = Properties().apply { file("../version.properties").inputStream().use { load(it) } }
 val buildNumber = (findProperty("legato.build") as String?)?.toIntOrNull() ?: 0

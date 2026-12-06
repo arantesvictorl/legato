@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plain HTTP is allowed because the API address can be a speech server of the user's own on
+     the local network, which rarely has a certificate. The address is typed by the user, so no
+     list of hosts could cover it. Everything Legato itself fetches (models, updates) is HTTPS. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

@@ -133,20 +133,20 @@ class LegatoAccessibilityService : AccessibilityService() {
     private fun evaluate() {
         val window = overlay ?: return
         val settings = Graph.settings.current
-        val keyboard = keyboardTop()
+        val keyboard = keyboardBounds()
         // A password is not something to say out loud, and the field would not show it anyway.
-        val bubble = keyboard != null && settings.bubbleEnabled && typer?.focusedField(deep = false)?.isPassword != true
+        val bubble = keyboard != null && settings.bubbleEnabled && typer?.inPasswordField() != true
         // The pill outlives the keyboard: a dictation in progress is shown until it ends.
         val pillShown = Graph.dictation.pill.value !is PillState.Hidden
 
         window.setPlacement(settings.bubbleSide, settings.bubbleOffset)
         // Without a keyboard the last known edge stays, so a pill on screen does not jump.
-        if (keyboard != null || !window.isShowing) window.setKeyboardTop(keyboard)
+        if (keyboard != null || !window.isShowing) window.setKeyboard(keyboard)
         window.update(visible = bubble || pillShown, bubble = bubble)
     }
 
-    /** The top edge of the soft keyboard in screen pixels, or null when none is open. */
-    private fun keyboardTop(): Int? {
+    /** Where the soft keyboard is, in screen pixels, or null when none is open. */
+    private fun keyboardBounds(): Rect? {
         val list = try {
             windows
         } catch (_: Throwable) {
@@ -156,7 +156,7 @@ class LegatoAccessibilityService : AccessibilityService() {
         for (window in list) {
             if (window.type != AccessibilityWindowInfo.TYPE_INPUT_METHOD) continue
             window.getBoundsInScreen(imeBounds)
-            if (!imeBounds.isEmpty) return imeBounds.top
+            if (!imeBounds.isEmpty) return imeBounds
         }
         return null
     }
@@ -174,17 +174,18 @@ class LegatoAccessibilityService : AccessibilityService() {
 
         override fun onTap() {
             val dictation = Graph.dictation
-            when (dictation.pill.value) {
+            when (val pill = dictation.pill.value) {
                 // While an earlier dictation is still being transcribed, the next one can start.
                 is PillState.Hidden, is PillState.Working -> begin(handsFree = true)
                 is PillState.Recording -> dictation.stop()
                 is PillState.Failed -> when {
-                    // These two are fixed in the app, not by trying again.
-                    !Recorder.hasPermission(this@LegatoAccessibilityService) || modelMissing() -> {
+                    // These are fixed in the app, not by trying again.
+                    pill.opensApp || !Recorder.hasPermission(this@LegatoAccessibilityService) || modelMissing() -> {
                         dictation.dismiss()
                         openApp()
                     }
-                    dictation.canRetry -> dictation.retry()
+                    // Only the failure on screen is retried, never an older one.
+                    pill.retryId != null -> dictation.retry(pill.retryId)
                     else -> dictation.dismiss()
                 }
                 is PillState.Notice -> dictation.dismiss()

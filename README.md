@@ -97,7 +97,7 @@ The app binary can transcribe a file from the terminal. Record yourself, then:
 
 There is a Legato for Android phones too, in the [`android`](android) folder. It has the same look, and a small Legato bubble that shows up only while the keyboard is open: tap it or hold it, talk, and the text goes into the field you were typing in. You need Android 9 or newer.
 
-Download `Legato-x.y.z.apk` from the [Releases page](https://github.com/Thiago-Pedroso/legato/releases), in a release named "Legato for Android", and open it on the phone. You do this once. When a new release comes out the app tells you, downloads it and installs it over itself. The first time, Android asks you to allow Legato to install apps.
+Download `Legato-x.y.z.apk` from the [Releases page](../../releases), in the release named "Legato for Android", and open it on the phone. You do this once. When a new build comes out the app tells you, downloads it and installs it over itself. The first time, Android asks you to allow Legato to install apps.
 
 [android/README.md](android/README.md) explains how to build it and how releases are made.
 

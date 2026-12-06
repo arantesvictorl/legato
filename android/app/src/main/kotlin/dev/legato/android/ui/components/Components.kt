@@ -110,13 +110,16 @@ fun RowDivider() {
     )
 }
 
-/** Secondary text inside a section, for the sentence that explains the rows around it. */
+/**
+ * Secondary text inside a section, for the sentence that explains the rows around it.
+ * [error] is for the one that says something there will not work as it stands.
+ */
 @Composable
-fun Note(text: String, modifier: Modifier = Modifier) {
+fun Note(text: String, modifier: Modifier = Modifier, error: Boolean = false) {
     Text(
         text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
     )
 }
@@ -426,6 +429,7 @@ fun ProgressLine(progress: Float, modifier: Modifier = Modifier) {
 /**
  * One line of a setup checklist: a mark that fills in when done, what it is, why, and a
  * button while it is pending. [busy] in 0..1 shows a progress bar, a negative value a spinner.
+ * [error] colours the detail, for a step that broke after it was done.
  */
 @Composable
 fun StepRow(
@@ -436,6 +440,7 @@ fun StepRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     busy: Float? = null,
+    error: Boolean = false,
 ) {
     val state = stringResource(if (done) R.string.step_done else R.string.step_pending)
     Row(
@@ -454,7 +459,7 @@ fun StepRow(
             Text(
                 detail,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (busy != null && busy >= 0f) {
                 Spacer(Modifier.height(8.dp))

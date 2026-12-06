@@ -47,7 +47,9 @@ class ApiEngine(context: Context, private val client: OkHttpClient) {
             .addFormDataPart("file", "dictation.wav", Wav.encode(samples).toRequestBody("audio/wav".toMediaType()))
             .build()
         val request = Request.Builder().url(url).post(body).authorized(key).build()
-        val json = send(request, TRANSCRIBE_TIMEOUT_SECONDS)
+        // No limit on the whole call: ten minutes of audio on a slow uplink takes longer to send
+        // than any fixed one. The read and write timeouts still catch a connection gone quiet.
+        val json = send(request, idleSeconds = TRANSCRIBE_IDLE_SECONDS, callSeconds = 0)
         return (json["text"] as? JsonPrimitive)?.contentOrNull ?: ""
     }
 
@@ -70,7 +72,7 @@ class ApiEngine(context: Context, private val client: OkHttpClient) {
         }
         val body = payload.toString().toRequestBody("application/json".toMediaType())
         val request = Request.Builder().url(url).post(body).authorized(key).build()
-        val json = send(request, CLEANUP_TIMEOUT_SECONDS)
+        val json = send(request, idleSeconds = CLEANUP_TIMEOUT_SECONDS, callSeconds = CLEANUP_TIMEOUT_SECONDS)
         val choice = (json["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
         val message = choice?.get("message") as? JsonObject
         val cleaned = (message?.get("content") as? JsonPrimitive)?.contentOrNull?.trim() ?: ""
@@ -79,16 +81,17 @@ class ApiEngine(context: Context, private val client: OkHttpClient) {
 
     private fun endpoint(baseURL: String, path: String): HttpUrl =
         (baseURL.trim().trimEnd('/') + "/" + path).toHttpUrlOrNull()
-            ?: throw EngineException(context.getString(R.string.engine_bad_url))
+            ?: throw EngineException(context.getString(R.string.engine_bad_url), showInPill = true, fixedInApp = true)
 
     private fun Request.Builder.authorized(key: String): Request.Builder =
         if (key.isEmpty()) this else header("Authorization", "Bearer $key")
 
-    private suspend fun send(request: Request, timeoutSeconds: Long): JsonObject {
+    /** [idleSeconds] bounds each read and write; [callSeconds] bounds the whole call, 0 for no bound. */
+    private suspend fun send(request: Request, idleSeconds: Long, callSeconds: Long): JsonObject {
         val call = client.newBuilder()
-            .callTimeout(timeoutSeconds, TimeUnit.SECONDS)
-            .readTimeout(timeoutSeconds, TimeUnit.SECONDS)
-            .writeTimeout(timeoutSeconds, TimeUnit.SECONDS)
+            .callTimeout(callSeconds, TimeUnit.SECONDS)
+            .readTimeout(idleSeconds, TimeUnit.SECONDS)
+            .writeTimeout(idleSeconds, TimeUnit.SECONDS)
             .build()
             .newCall(request)
         val (status, text) = suspendCancellableCoroutine<Pair<Int, String>> { continuation ->
@@ -113,6 +116,10 @@ class ApiEngine(context: Context, private val client: OkHttpClient) {
         } catch (_: Exception) {
             null
         }
+        if (status == 401 || status == 403) {
+            // Trying again sends the same key. The pill says so, and a tap on it opens the settings.
+            throw EngineException(context.getString(R.string.engine_key_rejected), showInPill = true, fixedInApp = true)
+        }
         if (status !in 200..299) {
             val detail = ((parsed?.get("error") as? JsonObject)?.get("message") as? JsonPrimitive)?.contentOrNull
             throw EngineException(detail ?: "HTTP $status")
@@ -122,7 +129,7 @@ class ApiEngine(context: Context, private val client: OkHttpClient) {
     }
 
     private companion object {
-        const val TRANSCRIBE_TIMEOUT_SECONDS = 60L
+        const val TRANSCRIBE_IDLE_SECONDS = 60L
         const val CLEANUP_TIMEOUT_SECONDS = 8L
     }
 }

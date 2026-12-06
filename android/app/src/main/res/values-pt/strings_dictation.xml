@@ -15,6 +15,9 @@
     <string name="dictation_audio_missing">A gravação não existe mais</string>
     <string name="dictation_clip_label">Ditado do Legato</string>
     <string name="engine_bad_url">O endereço da API não é válido.</string>
+    <string name="dictation_unsure">Não sei se entendi direito. Toque para inserir</string>
+    <string name="dictation_not_saved">Não foi possível salvar no histórico</string>
+    <string name="engine_key_rejected">Chave da API ausente ou recusada</string>
     <string name="engine_unexpected_answer">Resposta inesperada da API</string>
     <string name="model_no_space">Sem espaço livre suficiente</string>
     <string name="model_download_incomplete">O download não terminou. Tente de novo.</string>

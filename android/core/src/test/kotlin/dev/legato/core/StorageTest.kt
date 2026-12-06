@@ -78,9 +78,26 @@ class StorageTest {
         assertTrue(settings.cleansUp("com.termux"))
         assertFalse(settings.cleansUp("com.google.android.keep"))
         assertFalse(settings.cleansUp(null))
-        settings = settings.copy(cleanupModel = "")
-        assertFalse(settings.cleansUp("com.termux"))
-        assertFalse(settings.copy(cleanupModel = "llama", cleanupEnabled = false).cleansUp("com.termux"))
+        assertFalse(settings.copy(cleanupEnabled = false).cleansUp("com.termux"))
+    }
+
+    @Test fun anEmptyCleanupModelMeansTheDefault() {
+        val settings = Settings(cleanupEnabled = true)
+        assertTrue(settings.cleansUp("com.termux"))
+        assertEquals(Settings.DEFAULT_CLEANUP_MODEL, settings.effectiveCleanupModel)
+        assertEquals(Settings.DEFAULT_CLEANUP_MODEL, settings.copy(cleanupModel = "  ").effectiveCleanupModel)
+        assertEquals("llama", settings.copy(cleanupModel = "llama").effectiveCleanupModel)
+        // Derived, so it never lands in the settings file.
+        assertFalse(SettingsCodec.encode(settings).contains("effectiveCleanupModel"))
+    }
+
+    @Test fun firstRunLanguageFollowsThePhone() {
+        assertEquals("pt", Settings.languageFor(listOf("pt-BR")))
+        assertEquals("pt", Settings.languageFor(listOf("en-US", "pt-PT")))
+        assertEquals("en", Settings.languageFor(listOf("en-GB", "es-ES")))
+        assertEquals("es", Settings.languageFor(listOf("de-DE", "es-MX", "en-US")))
+        assertEquals("auto", Settings.languageFor(listOf("de-DE", "ja-JP")))
+        assertEquals("auto", Settings.languageFor(emptyList()))
     }
 
     @Test fun settingsSurviveMissingKeys() {

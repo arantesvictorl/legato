@@ -15,13 +15,13 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: android-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
-  cancel-in-progress: false
-
 jobs:
   build:
     runs-on: ubuntu-latest
+    # One publish at a time. The emulator job is left out, so it never holds up the next build.
+    concurrency:
+      group: android-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
+      cancel-in-progress: false
     defaults:
       run:
         shell: bash
@@ -37,12 +37,15 @@ jobs:
           cache-read-only: false
       - name: Test and build
         run: |
+          # The build number is the run number plus the offset in version.properties.
+          BUILD=$(( GITHUB_RUN_NUMBER + $(sed -n 's/^buildOffset=//p' version.properties | tr -d '[:space:]') ))
+          echo "BUILD=$BUILD" >> "$GITHUB_ENV"
           ./gradlew :core:test :app:assembleRelease \
-            "-Plegato.repo=$GITHUB_REPOSITORY" "-Plegato.build=$GITHUB_RUN_NUMBER"
+            "-Plegato.repo=$GITHUB_REPOSITORY" "-Plegato.build=$BUILD"
       - name: Name the APK
         run: |
           set -euo pipefail
-          VERSION="$(sed -n 's/^version=//p' version.properties | tr -d '[:space:]').$GITHUB_RUN_NUMBER"
+          VERSION="$(sed -n 's/^version=//p' version.properties | tr -d '[:space:]').$BUILD"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/Legato-$VERSION.apk"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APK=$RUNNER_TEMP/Legato-$VERSION.apk" >> "$GITHUB_ENV"
@@ -60,15 +63,26 @@ jobs:
         run: |
           set -euo pipefail
           TAG="android-v$VERSION"
-          printf 'Build %s of `%s` (%s).\n\nInstall the APK once. After that Legato updates itself.\n' \
-            "$GITHUB_RUN_NUMBER" "$GITHUB_REF_NAME" "${GITHUB_SHA:0:7}" > "$RUNNER_TEMP/notes.md"
-          # --latest=false keeps the Mac zip as the repository's "latest" release.
-          gh release create "$TAG" "$APK" --title "Legato for Android $VERSION" \
-            --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest=false
+          EXISTING=$(gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' | { grep '^android-v' || true; })
+          # A re-run of an older run must not replace a newer build, or the app would never see it.
+          NEWEST=$(printf '%s\n' $EXISTING "$TAG" | sort -V | tail -n 1)
+          if [ "$NEWEST" != "$TAG" ]; then
+            echo "$NEWEST is already published and is newer than $TAG; nothing to publish."
+            exit 0
+          fi
+          if printf '%s\n' $EXISTING | grep -qx "$TAG"; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            printf 'Build %s of `%s` (%s).\n\nInstall the APK once. After that Legato updates itself.\n' \
+              "$BUILD" "$GITHUB_REF_NAME" "${GITHUB_SHA:0:7}" > "$RUNNER_TEMP/notes.md"
+            # --latest=false keeps the Mac zip as the repository's "latest" release.
+            gh release create "$TAG" "$APK" --title "Legato for Android $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest=false
+          fi
           # Only the newest Android build stays on the Releases page. Mac releases use "v*" tags.
-          gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' \
-            | { grep '^android-v' || true; } | { grep -vx "$TAG" || true; } \
-            | while read -r OLD; do gh release delete "$OLD" --yes --cleanup-tag || true; done
+          for OLD in $EXISTING; do
+            [ "$OLD" = "$TAG" ] || gh release delete "$OLD" --yes --cleanup-tag || true
+          done
 
   # The same build on an emulator: enables the accessibility service, opens the keyboard and
   # dictates through the bubble against a stand-in speech API. It does not hold back the release.
@@ -84,7 +98,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build the debug APK
         working-directory: android
-        run: ./gradlew :app:assembleDebug "-Plegato.repo=$GITHUB_REPOSITORY" "-Plegato.build=$GITHUB_RUN_NUMBER"
+        run: ./gradlew :app:assembleDebug "-Plegato.repo=$GITHUB_REPOSITORY"
       - name: Let the emulator use KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

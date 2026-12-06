@@ -15,6 +15,9 @@
     <string name="dictation_audio_missing">The recording is gone</string>
     <string name="dictation_clip_label">Legato dictation</string>
     <string name="engine_bad_url">The API address is not valid.</string>
+    <string name="dictation_unsure">Not sure I heard that right. Tap to insert</string>
+    <string name="dictation_not_saved">Could not save to history</string>
+    <string name="engine_key_rejected">API key missing or rejected</string>
     <string name="engine_unexpected_answer">Unexpected answer from the API</string>
     <string name="model_no_space">Not enough free space</string>
     <string name="model_download_incomplete">The download did not finish. Try again.</string>

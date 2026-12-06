@@ -47,8 +47,17 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         resumes += 1
         Graph.models.refresh()
+        // A download the user asked for stops when Android freezes or ends the process in the
+        // background. It carries on from where it was once the app is back.
+        Graph.models.resumeWanted()
+        Graph.updater.setForeground(true)
         // Throttled by the updater itself, so asking on every resume is cheap.
         Graph.updater.check(force = false)
+    }
+
+    override fun onPause() {
+        Graph.updater.setForeground(false)
+        super.onPause()
     }
 
     private fun wantsUpdate(intent: Intent?): Boolean =

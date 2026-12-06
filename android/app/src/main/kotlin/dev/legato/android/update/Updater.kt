@@ -75,6 +75,11 @@ class Updater(
     @Volatile private var activeCall: Call? = null
     @Volatile private var sessionId = NO_SESSION
 
+    // Android's confirmation for the open session, and whether it was put in front of the user.
+    private var confirmation: Intent? = null
+    private var confirmationShown = false
+    private var foreground = false
+
     init {
         scope.launch { InstallEvents.flow.collect { onInstallEvent(it) } }
     }
@@ -117,11 +122,13 @@ class Updater(
                     step(mine, UpdateState.Verifying)
                     verify(file)
                     step(mine, UpdateState.Installing)
-                    install(file)
+                    install(file, info, mine)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: UpdateFailure) {
-                    fail(mine, e.message ?: text(R.string.update_error_install), info)
+                    // Each new release deletes the one before it, so an offer seen a while ago
+                    // may point at nothing. Look for the current one instead of failing on it.
+                    if (e.gone) lookAgain(mine) else fail(mine, e.message ?: text(R.string.update_error_install), info)
                 } catch (e: IOException) {
                     fail(mine, text(R.string.update_error_download), info)
                 } catch (e: Exception) {
@@ -131,15 +138,49 @@ class Updater(
         }
     }
 
-    /** Stops a download. Once Android has the file there is nothing left to cancel. */
+    /** Stops a download, or takes back an install Android has not finished. */
     fun cancel() {
         synchronized(lock) {
-            val current = _state.value as? UpdateState.Downloading ?: return
-            run++
-            installJob?.cancel()
-            activeCall?.cancel()
-            _state.value = UpdateState.Available(current.info)
+            when (val current = _state.value) {
+                is UpdateState.Downloading -> {
+                    run++
+                    installJob?.cancel()
+                    activeCall?.cancel()
+                    _state.value = UpdateState.Available(current.info)
+                }
+                UpdateState.Installing, UpdateState.Confirming -> {
+                    run++
+                    installJob?.cancel()
+                    val id = sessionId
+                    sessionId = NO_SESSION
+                    if (id != NO_SESSION) {
+                        try {
+                            context.packageManager.packageInstaller.abandonSession(id)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    installEnded()
+                    _state.value = afterInstallEnded()
+                }
+                else -> Unit
+            }
         }
+    }
+
+    /** Puts Android's confirmation in front of the user again. For the button on the update screen. */
+    fun confirm() {
+        synchronized(lock) {
+            if (_state.value == UpdateState.Confirming) showConfirmation()
+        }
+    }
+
+    /**
+     * For the activity to call as it comes to the front and leaves it. Android only lets an app
+     * that is in front open the confirmation, so one that arrived meanwhile is shown on return.
+     */
+    fun setForeground(visible: Boolean) {
+        synchronized(lock) { foreground = visible }
+        if (visible) resume()
     }
 
     /**
@@ -149,7 +190,7 @@ class Updater(
     fun resume() {
         when (val current = _state.value) {
             is UpdateState.NeedsPermission -> if (canInstallPackages()) downloadAndInstall(current.info)
-            UpdateState.Installing -> {
+            UpdateState.Installing, UpdateState.Confirming -> {
                 val id = sessionId
                 if (id == NO_SESSION) return
                 val gone = try {
@@ -157,8 +198,14 @@ class Updater(
                 } catch (_: Exception) {
                     false
                 }
-                if (gone) synchronized(lock) {
-                    if (_state.value == UpdateState.Installing) _state.value = afterInstallEnded()
+                synchronized(lock) {
+                    if (!installing(_state.value) || sessionId != id) return
+                    if (gone) {
+                        installEnded()
+                        _state.value = afterInstallEnded()
+                    } else if (_state.value == UpdateState.Confirming && foreground && !confirmationShown) {
+                        showConfirmation()
+                    }
                 }
             }
             else -> Unit
@@ -179,6 +226,9 @@ class Updater(
     // Checking
 
     private fun automaticCheckDue(): Boolean {
+        // A build from a laptop reports an old version; it should not be replaced by a release
+        // on its own. "Check for updates" still works there.
+        if (BuildConfig.DEBUG) return false
         if (!autoCheckEnabled()) return false
         // An update that was found and not installed yet is worth finding again on the next start:
         // Android may have restarted the app when the user allowed installs.
@@ -256,7 +306,12 @@ class Updater(
         try {
             call.execute().use { response ->
                 if (!response.request.url.isHttps) throw UpdateFailure(text(R.string.update_error_insecure))
-                if (!response.isSuccessful) throw UpdateFailure(context.getString(R.string.update_error_server, response.code))
+                if (!response.isSuccessful) {
+                    throw UpdateFailure(
+                        context.getString(R.string.update_error_server, response.code),
+                        gone = response.code == 404 || response.code == 410,
+                    )
+                }
                 val body = response.body ?: throw IOException("empty answer")
                 val length = body.contentLength()
                 val total = if (length > 0) length else info.apkSize
@@ -341,7 +396,7 @@ class Updater(
 
     // Installing
 
-    private fun install(file: File) {
+    private fun install(file: File, info: ReleaseInfo, mine: Int) {
         val installer = context.packageManager.packageInstaller
         // Sessions left behind by an earlier try only take up space.
         for (old in installer.mySessions) {
@@ -375,20 +430,39 @@ class Updater(
                 var flags = PendingIntent.FLAG_UPDATE_CURRENT
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags = flags or PendingIntent.FLAG_MUTABLE
                 val callback = PendingIntent.getBroadcast(context, id, intent, flags)
-                session.commit(callback.intentSender)
+                synchronized(lock) {
+                    // Cancelled while the file was being copied: Android must not get it.
+                    if (mine != run) throw CancellationException("update cancelled")
+                    // Android ends this process when it replaces the app, so what the next one
+                    // needs to know has to be on disk before that can happen.
+                    prefs.edit().putString(KEY_INSTALLING, info.version).commit()
+                    session.commit(callback.intentSender)
+                }
             }
         } catch (e: Exception) {
             try {
                 installer.abandonSession(id)
             } catch (_: Exception) {
             }
+            prefs.edit().remove(KEY_INSTALLING).apply()
             throw e
         }
     }
 
     private fun onInstallEvent(event: InstallEvent) {
+        var notice: ReleaseInfo? = null
         synchronized(lock) {
-            if (_state.value != UpdateState.Installing) return
+            if (!installing(_state.value)) return
+            if (event is InstallEvent.NeedsConfirmation) {
+                confirmation = event.intent
+                confirmationShown = false
+                _state.value = UpdateState.Confirming
+                // Left the app during the download: a notice brings the user back to confirm.
+                if (foreground) showConfirmation() else notice = pending
+                return@synchronized
+            }
+            // The next process reads the mark after a success; any other ending clears it.
+            if (event == InstallEvent.Success) confirmation = null else installEnded()
             _state.value = when (event) {
                 // Android replaces the app right after this, so it is rarely seen.
                 InstallEvent.Success -> UpdateState.UpToDate
@@ -401,8 +475,38 @@ class Updater(
                     },
                     pending,
                 )
+                is InstallEvent.NeedsConfirmation -> UpdateState.Confirming
             }
         }
+        val info = notice
+        if (info != null) {
+            notify(
+                context, NOTIFICATION_ID,
+                context.getString(R.string.update_confirm_notification, info.version),
+                text(R.string.update_confirm_notification_text),
+                showUpdate = true,
+            )
+        }
+    }
+
+    /** Opens Android's confirmation. Call with [lock] held, and only while the app is in front. */
+    private fun showConfirmation() {
+        val intent = confirmation ?: return
+        try {
+            context.startActivity(Intent(intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            confirmationShown = true
+            context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
+        } catch (e: Exception) {
+            installEnded()
+            _state.value = UpdateState.Failed(installError(e.message), pending)
+        }
+    }
+
+    /** Forgets what belonged to an install that did not replace the app. Call with [lock] held. */
+    private fun installEnded() {
+        confirmation = null
+        confirmationShown = false
+        prefs.edit().remove(KEY_INSTALLING).apply()
     }
 
     /** The update is still there to install when the user backs out of Android's confirmation. */
@@ -413,44 +517,21 @@ class Updater(
 
     // Notification
 
-    private fun notifyAvailable(info: ReleaseInfo): Boolean {
-        val manager = context.getSystemService(NotificationManager::class.java) ?: return false
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
-        if (!manager.areNotificationsEnabled()) return false
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return false
-        launch.putExtra(EXTRA_SHOW_UPDATE, true)
-        launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        return try {
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, text(R.string.update_notification_channel), NotificationManager.IMPORTANCE_LOW),
-            )
-            val tap = PendingIntent.getActivity(
-                context, 0, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            val notification = Notification.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_legato_mark)
-                .setColor(COBALT)
-                .setContentTitle(context.getString(R.string.update_available, info.version))
-                .setContentText(text(R.string.update_notification_text))
-                .setContentIntent(tap)
-                .setAutoCancel(true)
-                .setOnlyAlertOnce(true)
-                .build()
-            manager.notify(NOTIFICATION_ID, notification)
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun notifyAvailable(info: ReleaseInfo): Boolean = notify(
+        context, NOTIFICATION_ID,
+        context.getString(R.string.update_available, info.version),
+        text(R.string.update_notification_text),
+        showUpdate = true,
+    )
 
     // State
 
     private fun isBusy(state: UpdateState): Boolean =
-        state is UpdateState.Downloading || state == UpdateState.Verifying || state == UpdateState.Installing
+        state is UpdateState.Downloading || state == UpdateState.Verifying || installing(state)
+
+    /** True from the moment Android has the file until it answers. */
+    private fun installing(state: UpdateState): Boolean =
+        state == UpdateState.Installing || state == UpdateState.Confirming
 
     /** Moves a download along, unless it was cancelled in the meantime. */
     private fun step(mine: Int, next: UpdateState) {
@@ -466,6 +547,16 @@ class Updater(
         }
     }
 
+    /** The release is no longer there to download: drop the offer and ask GitHub what is. */
+    private fun lookAgain(mine: Int) {
+        synchronized(lock) {
+            if (mine != run) return
+            pending = null
+            _state.value = UpdateState.Idle
+        }
+        check(force = true)
+    }
+
     private fun installError(detail: String?): String =
         if (detail.isNullOrBlank()) text(R.string.update_error_install)
         else context.getString(R.string.update_error_install_detail, detail)
@@ -478,7 +569,8 @@ class Updater(
         return if (cleaned.endsWith(".apk", ignoreCase = true) && cleaned.length > 4) cleaned else "Legato-update.apk"
     }
 
-    private class UpdateFailure(message: String) : Exception(message)
+    /** [gone] marks a download address that answered "not found". */
+    private class UpdateFailure(message: String, val gone: Boolean = false) : Exception(message)
 
     companion object {
         /**
@@ -488,10 +580,12 @@ class Updater(
         const val EXTRA_SHOW_UPDATE = "dev.legato.android.extra.SHOW_UPDATE"
         const val CHANNEL_ID = "updates"
         const val NOTIFICATION_ID = 4201
+        private const val UPDATED_NOTIFICATION_ID = 4202
 
         private const val PREFS = "legato_update"
         private const val KEY_AVAILABLE = "available"
         private const val KEY_NOTIFIED = "notified"
+        private const val KEY_INSTALLING = "installing"
         private const val UPDATES_DIR = "updates"
         private const val CHECK_INTERVAL_MS = 12L * 60 * 60 * 1000
         private const val NO_SESSION = -1
@@ -506,6 +600,69 @@ class Updater(
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_AVAILABLE).apply()
                 app.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
             } catch (_: Exception) {
+            }
+        }
+
+        /**
+         * For the receiver, in the first process of a new version: says the update worked, when
+         * it was this updater that started it. Android shows nothing after a silent install.
+         */
+        fun notifyUpdated(context: Context) {
+            val app = context.applicationContext
+            try {
+                val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                if (prefs.getString(KEY_INSTALLING, null) == null) return
+                prefs.edit().remove(KEY_INSTALLING).apply()
+                notify(
+                    app, UPDATED_NOTIFICATION_ID,
+                    app.getString(R.string.update_done_notification, BuildConfig.VERSION_NAME),
+                    app.getString(R.string.update_done_notification_text),
+                    showUpdate = false,
+                )
+            } catch (_: Exception) {
+            }
+        }
+
+        /**
+         * Posts a notice on the updates channel that opens the app, on the update screen with
+         * [showUpdate]. False when notifications are off or refused.
+         */
+        private fun notify(context: Context, id: Int, title: String, text: String, showUpdate: Boolean): Boolean {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return false
+            }
+            if (!manager.areNotificationsEnabled()) return false
+            val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return false
+            if (showUpdate) launch.putExtra(EXTRA_SHOW_UPDATE, true)
+            launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return try {
+                manager.createNotificationChannel(
+                    NotificationChannel(
+                        CHANNEL_ID,
+                        context.getString(R.string.update_notification_channel),
+                        NotificationManager.IMPORTANCE_LOW,
+                    ),
+                )
+                // Extras do not tell two PendingIntents apart; the request code does.
+                val tap = PendingIntent.getActivity(
+                    context, id, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+                val notification = Notification.Builder(context, CHANNEL_ID)
+                    .setSmallIcon(R.drawable.ic_legato_mark)
+                    .setColor(COBALT)
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setContentIntent(tap)
+                    .setAutoCancel(true)
+                    .setOnlyAlertOnce(true)
+                    .build()
+                manager.notify(id, notification)
+                true
+            } catch (_: Exception) {
+                false
             }
         }
     }

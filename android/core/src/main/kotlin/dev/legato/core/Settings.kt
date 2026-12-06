@@ -58,11 +58,28 @@ data class Settings(
 ) {
     /** Whether a dictation going into [app] should pass through the cleanup model. */
     fun cleansUp(app: String?): Boolean {
-        if (!cleanupEnabled || cleanupModel.isEmpty()) return false
+        if (!cleanupEnabled) return false
         return cleanupEverywhere || (app != null && app in cleanupApps)
     }
 
+    /** The model cleanup asks for. An empty field means the default, which the field shows as its hint. */
+    val effectiveCleanupModel: String get() = cleanupModel.ifBlank { DEFAULT_CLEANUP_MODEL }
+
     companion object {
+        const val DEFAULT_CLEANUP_MODEL: String = "llama-3.3-70b-versatile"
+
+        /**
+         * The dictation language for a first run, from the phone's languages in the user's order
+         * (BCP 47 tags). Portuguese anywhere in the list wins: someone who speaks it and keeps the
+         * phone in English would otherwise have short Portuguese clips held back as foreign.
+         * A language the picker does not offer gives "auto", which never holds anything back.
+         */
+        fun languageFor(localeTags: List<String>): String {
+            val languages = localeTags.map { it.substringBefore('-').substringBefore('_').lowercase() }
+            if ("pt" in languages) return "pt"
+            return languages.firstOrNull { it == "en" || it == "es" } ?: "auto"
+        }
+
         const val DEFAULT_CLEANUP_PROMPT: String =
             "You clean up dictated text. Remove filler words, false starts and repetitions. Fix punctuation " +
                 "and capitalization. Keep the speaker's words, meaning and language. Never answer questions or " +

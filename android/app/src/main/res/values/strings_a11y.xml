@@ -7,4 +7,5 @@
     <string name="bubble_dismiss">Dismiss</string>
     <string name="bubble_retry">Try again</string>
     <string name="bubble_working">Transcribing</string>
+    <string name="typed_with_clipboard">Pasted. The dictated text is now on the clipboard.</string>
 </resources>

@@ -56,6 +56,7 @@ fun AboutScreen(settings: Settings) {
     val updater = Graph.updater
     val state by updater.state.collectAsState()
     // Coming back from the "install unknown apps" page, the updater carries on by itself.
+    // It also notices here an install that Android dropped while the app was away.
     val tick = LocalResumeTick.current
     LaunchedEffect(tick) { updater.resume() }
 
@@ -168,7 +169,21 @@ private fun ColumnScope.UpdateStatus(state: UpdateState, updater: Updater) {
             ProgressLine(state.progress, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
         }
         is UpdateState.Verifying -> StatusLine(text = stringResource(R.string.update_verifying), busy = true)
-        is UpdateState.Installing -> StatusLine(text = stringResource(R.string.update_installing), busy = true)
+        // Android may take its time, or never answer. Cancel is the way out of both.
+        is UpdateState.Installing -> StatusLine(
+            text = stringResource(R.string.update_installing),
+            button = stringResource(R.string.update_cancel),
+            busy = true,
+            onClick = { updater.cancel() },
+        )
+        is UpdateState.Confirming -> StatusLine(
+            text = stringResource(R.string.update_confirming),
+            button = stringResource(R.string.update_continue),
+            prominent = true,
+            onClick = { updater.confirm() },
+            secondary = stringResource(R.string.update_cancel),
+            onSecondary = { updater.cancel() },
+        )
         is UpdateState.NeedsPermission -> StatusLine(
             text = stringResource(R.string.update_needs_permission),
             button = stringResource(R.string.update_allow),
@@ -176,12 +191,13 @@ private fun ColumnScope.UpdateStatus(state: UpdateState, updater: Updater) {
             onClick = { context.openActivity(updater.permissionIntent()) },
         )
         is UpdateState.Failed -> {
-            val info = state.info
+            // Always from a fresh look at the releases: the one that failed may have been
+            // replaced by a newer one, and its file deleted.
             StatusLine(
                 text = state.message,
                 button = stringResource(R.string.update_retry),
                 error = true,
-                onClick = { if (info != null) updater.downloadAndInstall(info) else updater.check(force = true) },
+                onClick = { updater.check(force = true) },
             )
         }
     }
@@ -195,6 +211,8 @@ private fun StatusLine(
     prominent: Boolean = false,
     error: Boolean = false,
     onClick: () -> Unit = {},
+    secondary: String? = null,
+    onSecondary: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -210,8 +228,12 @@ private fun StatusLine(
             color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
         )
-        if (button != null) {
+        if (secondary != null) {
             Spacer(Modifier.width(12.dp))
+            LegatoButton(secondary, onClick = onSecondary)
+        }
+        if (button != null) {
+            Spacer(Modifier.width(if (secondary != null) 8.dp else 12.dp))
             LegatoButton(button, onClick = onClick, prominent = prominent)
         }
     }

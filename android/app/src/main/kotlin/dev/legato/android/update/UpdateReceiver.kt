@@ -14,6 +14,9 @@ internal sealed interface InstallEvent {
     /** The user said no to Android's confirmation. */
     data object Aborted : InstallEvent
 
+    /** Android wants the user to agree first. [intent] opens its confirmation. */
+    data class NeedsConfirmation(val intent: Intent) : InstallEvent
+
     data class Failure(val status: Int, val message: String?) : InstallEvent
 }
 
@@ -30,8 +33,12 @@ class UpdateReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
             ACTION_INSTALL_STATUS -> installStatus(context, intent)
-            // The downloaded APK is of no use once it is the installed app.
-            Intent.ACTION_MY_PACKAGE_REPLACED -> Updater.cleanUp(context)
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                // The downloaded APK is of no use once it is the installed app.
+                Updater.cleanUp(context)
+                // A silent update only closes the app. Say that it worked.
+                Updater.notifyUpdated(context)
+            }
         }
     }
 
@@ -46,12 +53,9 @@ class UpdateReceiver : BroadcastReceiver() {
                     InstallEvents.flow.tryEmit(InstallEvent.Failure(PackageInstaller.STATUS_FAILURE, message))
                     return
                 }
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                try {
-                    context.startActivity(confirm)
-                } catch (e: Exception) {
-                    InstallEvents.flow.tryEmit(InstallEvent.Failure(PackageInstaller.STATUS_FAILURE, e.message))
-                }
+                // Android drops an activity started from the background without a word, so the
+                // updater shows this: at once when the app is in front, otherwise when it returns.
+                InstallEvents.flow.tryEmit(InstallEvent.NeedsConfirmation(confirm))
             }
             PackageInstaller.STATUS_SUCCESS -> {
                 Updater.cleanUp(context)

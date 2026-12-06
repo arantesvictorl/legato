@@ -18,13 +18,21 @@ cd android
 ./gradlew :app:installDebug     # onto a connected phone or emulator
 ```
 
-Every build is signed with the key in [`keystore/`](keystore/README.md), so a build from your machine installs over one from GitHub and the other way around.
+Every build is signed with the key in [`keystore/`](keystore/README.md), so the signature of a build from your machine matches one from GitHub. Android still refuses to install a lower build number over a higher one, and a local build is build 0. To put yours over a published one, give it a higher number:
+
+```bash
+./gradlew :app:installDebug -Plegato.build=99999
+```
+
+A debug build does not look for updates on its own, so it is not replaced by the published one.
 
 ## Releases
 
 There is nothing to do by hand. Every push to `main` (or to a `claude/**` or `ccr-**` working branch) that touches `android/` runs `.github/workflows/android.yml`: it runs the tests, builds the APK and publishes it as the one "Legato for Android" release, replacing the previous one. You can also start it from the Actions tab.
 
-The version is `version.properties` plus the workflow's run number: with `version=0.1`, run 42 publishes `Legato-0.1.42.apk` under the tag `android-v0.1.42`. The run number is also the `versionCode` Android compares, so each published build is newer than the last. Raise `version` when you want a new major or minor number. Mac releases use `v*` tags and stay the repository's "latest" release.
+The version is `version.properties` plus the workflow's run number: with `version=0.1`, run 42 publishes `Legato-0.1.42.apk` under the tag `android-v0.1.42`. The run number is also the `versionCode` Android compares, so each published build is newer than the last. Raise `version` when you want a new major or minor number.
+
+GitHub counts runs per workflow file. If `android.yml` is renamed, or the project moves to another repository, the count starts again at 1 and phones would refuse the "older" builds. Before that happens, set `buildOffset` in `version.properties` above the last published build number. Mac releases use `v*` tags and stay the repository's "latest" release.
 
 ## How the app updates itself
 

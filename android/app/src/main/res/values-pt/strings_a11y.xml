@@ -7,4 +7,5 @@
     <string name="bubble_dismiss">Dispensar</string>
     <string name="bubble_retry">Tentar de novo</string>
     <string name="bubble_working">Transcrevendo</string>
+    <string name="typed_with_clipboard">Colado. O texto ditado agora está na área de transferência.</string>
 </resources>

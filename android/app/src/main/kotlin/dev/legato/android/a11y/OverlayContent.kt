@@ -107,11 +107,14 @@ internal fun OverlayContent(
         label = "overlayPress",
     )
 
-    val primaryLabel = when (pill) {
+    val primaryLabel = when (val shown = pill) {
         is PillState.Hidden -> stringResource(R.string.bubble_dictate)
         is PillState.Recording -> stringResource(R.string.pill_stop)
         is PillState.Working -> stringResource(R.string.bubble_working)
-        is PillState.Failed -> stringResource(R.string.bubble_retry)
+        // A failure with nothing to run again is only dismissed by a tap.
+        is PillState.Failed -> stringResource(
+            if (shown.retryId != null || shown.opensApp) R.string.bubble_retry else R.string.bubble_dismiss,
+        )
         is PillState.Notice -> stringResource(R.string.bubble_dismiss)
     }
     val closeLabel = stringResource(
