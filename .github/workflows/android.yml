@@ -67,5 +67,49 @@ jobs:
             --notes-file "$RUNNER_TEMP/notes.md" --target "$GITHUB_SHA" --latest=false
           # Only the newest Android build stays on the Releases page. Mac releases use "v*" tags.
           gh api "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name' \
-            | grep '^android-v' | grep -vx "$TAG" \
+            | { grep '^android-v' || true; } | { grep -vx "$TAG" || true; } \
             | while read -r OLD; do gh release delete "$OLD" --yes --cleanup-tag || true; done
+
+  # The same build on an emulator: enables the accessibility service, opens the keyboard and
+  # dictates through the bubble against a stand-in speech API. It does not hold back the release.
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the debug APK
+        working-directory: android
+        run: ./gradlew :app:assembleDebug "-Plegato.repo=$GITHUB_REPOSITORY" "-Plegato.build=$GITHUB_RUN_NUMBER"
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash android/scripts/emulator-smoke.sh android/app/build/outputs/apk/debug/app-debug.apk smoke-screens
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screens
+          path: smoke-screens
+          retention-days: 14
+      # Small copies in the log, for whoever can read logs but not artifacts.
+      - name: Print the screenshots
+        if: always() && contains(github.event.head_commit.message, '[screens]')
+        run: |
+          for f in smoke-screens/*.png; do
+            convert "$f" -resize 400x -quality 55 "${f%.png}.jpg" || continue
+            echo "BEGIN-SHOT $(basename "${f%.png}")"; base64 -w0 "${f%.png}.jpg"; echo; echo "END-SHOT"
+          done

@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Drives a debug build on an emulator through the whole dictation path: enable the accessibility
+# service, open the keyboard, find the bubble, record, "transcribe" against a local stand-in for
+# the speech API, and check that the text landed in the field.
+# Usage: emulator-smoke.sh app-debug.apk [screenshot-dir]
+set -euo pipefail
+
+APK=$1
+SHOTS=${2:-smoke-screens}
+PKG=dev.legato.android
+SERVICE=$PKG/$PKG.a11y.LegatoAccessibilityService
+SENTENCE="Olá, este é um teste do emulador."
+HERE=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$SHOTS"
+
+shot() { adb exec-out screencap -p > "$SHOTS/$1.png"; echo "screenshot $1"; }
+
+# Coordinates of the centre of the first node whose text or description contains $1.
+# A dump suspends accessibility services for a moment, so wait for ours to come back.
+find_node() {
+  adb shell uiautomator dump /sdcard/ui.xml > /dev/null
+  adb exec-out cat /sdcard/ui.xml > "$SHOTS/ui.xml"
+  sleep 3
+  python3 - "$SHOTS/ui.xml" "$1" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+needle = sys.argv[2].lower()
+for node in ET.parse(sys.argv[1]).iter("node"):
+    if needle in (node.get("text") or "").lower() or needle in (node.get("content-desc") or "").lower():
+        l, t, r, b = map(int, re.findall(r"-?\d+", node.get("bounds")))
+        print((l + r) // 2, (t + b) // 2)
+        break
+PY
+}
+
+tap_node() {
+  local at
+  at=$(find_node "$1")
+  [ -n "$at" ] || { echo "::error::No \"$1\" on screen"; shot "missing-$2"; exit 1; }
+  # shellcheck disable=SC2086
+  adb shell input tap $at
+}
+
+# Centre of the overlay window the service draws, from the window manager's own list.
+overlay_center() {
+  adb shell dumpsys window windows | python3 -c '
+import re, sys
+text = sys.stdin.read()
+for block in re.split(r"\n  Window #", text):
+    if "Legato" in block.splitlines()[0] and "dev.legato.android/" not in block.splitlines()[0]:
+        m = re.search(r"mFrame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", block) or \
+            re.search(r"frame=\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", block)
+        if m:
+            l, t, r, b = map(int, m.groups())
+            print((l + r) // 2, (t + b) // 2, r - l, b - t)
+            break
+'
+}
+
+python3 "$HERE/mock-speech-api.py" 8765 "$SENTENCE" > "$SHOTS/api.log" 2>&1 &
+API=$!
+trap 'kill $API 2>/dev/null || true' EXIT
+
+adb install -r "$APK"
+adb shell pm grant $PKG android.permission.RECORD_AUDIO
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS || true
+
+# First launch as a new user sees it.
+adb shell am start -W -n $PKG/.MainActivity
+sleep 6
+shot 01-first-run
+
+# Then skip the checklist: the API engine pointed at the stand-in, reachable from the emulator
+# as 10.0.2.2.
+adb shell am force-stop $PKG
+adb shell "run-as $PKG sh -c 'cat > files/settings.json'" <<JSON
+{"engine":"api","apiBaseURL":"http://10.0.2.2:8765/v1","apiModel":"mock","language":"pt","onboarded":true,"autoUpdateCheck":false}
+JSON
+adb shell settings put secure enabled_accessibility_services $SERVICE
+adb shell settings put secure accessibility_enabled 1
+adb shell am start -W -n $PKG/.MainActivity
+sleep 6
+shot 02-general
+adb shell dumpsys accessibility | grep -i "legato" | head -5 || { echo "::error::The accessibility service is not bound"; exit 1; }
+
+for tab in Vocabulary History About General; do
+  tap_node "$tab" "tab-$tab"
+  sleep 2
+  shot "03-$tab"
+done
+
+# The "Try it" field is at the bottom of General.
+for _ in 1 2 3 4 5 6; do
+  [ -n "$(find_node "Tap here to open the keyboard")" ] && break
+  adb shell input swipe 500 1500 500 500 300
+  sleep 1
+done
+tap_node "Tap here to open the keyboard" try-field
+sleep 5
+shot 04-keyboard-open
+
+BUBBLE=$(overlay_center)
+if [ -z "$BUBBLE" ]; then
+  echo "::error::The bubble did not appear over the keyboard"
+  adb shell dumpsys window windows | grep -E "Window #|mFrame=" | head -60
+  adb logcat -d -t 400 | grep -iE "legato|AndroidRuntime|FATAL" | tail -80
+  exit 1
+fi
+echo "bubble at $BUBBLE"
+read -r BX BY _ _ <<< "$BUBBLE"
+
+adb shell input tap "$BX" "$BY"
+sleep 4
+shot 05-recording
+read -r PX PY _ _ <<< "$(overlay_center)"
+adb shell input tap "${PX:-$BX}" "${PY:-$BY}"
+sleep 6
+shot 06-after
+
+cat "$SHOTS/api.log"
+adb logcat -d | grep -E "AndroidRuntime|FATAL EXCEPTION" -A 25 | head -80 || true
+grep -q "wav=True" "$SHOTS/api.log" || { echo "::error::No recording reached the speech API"; adb logcat -d -t 300 | tail -120; exit 1; }
+[ -n "$(find_node "teste do emulador")" ] || { echo "::error::The dictated text is not in the field"; adb logcat -d -t 300 | tail -120; exit 1; }
+shot 07-typed
+echo "Smoke test passed: the bubble recorded, the API was called and the text was typed."

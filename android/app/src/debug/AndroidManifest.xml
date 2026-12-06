@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug builds may talk to a plain-HTTP speech server, which is how the emulator test
+         stands in for a real one. Release builds stay HTTPS-only. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>
