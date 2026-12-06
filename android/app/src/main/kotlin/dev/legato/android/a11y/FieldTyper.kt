@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.legato.android.R
 import dev.legato.android.dictation.TextSink
@@ -77,7 +78,11 @@ internal class FieldTyper(private val service: AccessibilityService) {
     }
 
     private fun insertNow(text: String): Boolean {
-        val node = focusedField(deep = true) ?: return false
+        val node = focusedField(deep = true)
+        if (node == null) {
+            Log.i(TAG, "insert: no focused field")
+            return false
+        }
         try {
             node.refresh()
         } catch (_: Throwable) {
@@ -85,13 +90,18 @@ internal class FieldTyper(private val service: AccessibilityService) {
         if (node.isPassword) return false
         val setsText = supports(node, AccessibilityNodeInfo.ACTION_SET_TEXT)
         val pastes = supports(node, AccessibilityNodeInfo.ACTION_PASTE)
-        if (!node.isEditable && !setsText && !pastes) return false
+        if (!node.isEditable && !setsText && !pastes) {
+            Log.i(TAG, "insert: ${node.className} in ${node.packageName} is not editable")
+            return false
+        }
 
         val current = currentText(node)
         // Setting the text rewrites the whole field. In a long document that is a lot to
         // get wrong (and drops its formatting), so there the paste goes first.
         if (current.length <= MAX_REWRITE && splice(node, current, text)) return true
-        return paste(node, text)
+        val pasted = paste(node, text)
+        Log.i(TAG, "insert: ${node.className} editable=${node.isEditable} setText=$setsText paste=$pastes pasted=$pasted")
+        return pasted
     }
 
     private fun supports(node: AccessibilityNodeInfo, action: Int): Boolean = try {
@@ -136,7 +146,10 @@ internal class FieldTyper(private val service: AccessibilityService) {
         } catch (_: Throwable) {
             false
         }
-        if (!set) return false
+        if (!set) {
+            Log.i(TAG, "insert: set text refused, selection ${node.textSelectionStart}..${node.textSelectionEnd}, ${length} chars")
+            return false
+        }
 
         // Fields put the cursor wherever they like after a rewrite; ask for it back.
         val cursor = start + text.length
@@ -205,6 +218,7 @@ internal class FieldTyper(private val service: AccessibilityService) {
     }
 
     companion object {
+        private const val TAG = "Legato"
         private const val INSERT_TIMEOUT_SECONDS = 3L
         private const val RESTORE_CLIP_MS = 700L
         private const val MAX_REWRITE = 4000

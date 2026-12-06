@@ -120,6 +120,7 @@ sleep 6
 shot 06-after
 
 cat "$SHOTS/api.log"
+adb logcat -d -s Legato:V | tail -20
 adb logcat -d | grep -E "AndroidRuntime|FATAL EXCEPTION" -A 25 | head -80 || true
 grep -q "wav=True" "$SHOTS/api.log" || { echo "::error::No recording reached the speech API"; adb logcat -d -t 300 | tail -120; exit 1; }
 [ -n "$(find_node "teste do emulador")" ] || { echo "::error::The dictated text is not in the field"; adb logcat -d -t 300 | tail -120; exit 1; }
